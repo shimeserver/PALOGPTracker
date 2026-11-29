@@ -45,10 +45,15 @@ function environment() {
     'expo-task-manager': { defineTask() {} },
     zustand: { create(init) {
       let state;
+      const listeners = new Set();
       const get = () => state;
-      const set = update => { state = { ...state, ...(typeof update === 'function' ? update(state) : update) }; };
+      const set = update => {
+        const prev = state;
+        state = { ...state, ...(typeof update === 'function' ? update(state) : update) };
+        listeners.forEach(listener => listener(state, prev));
+      };
       state = init(set, get);
-      return { getState: get, setState: set };
+      return { getState: get, setState: set, subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener); } };
     } },
   };
   function load(file) {
@@ -68,6 +73,9 @@ function environment() {
   return { values, files, calls, load, hasMock: name => name in mocks, mock: name => { if (mocks[name]) return mocks[name]; throw Error('Unexpected import: ' + name); } };
 }
 function loadWithExtraMocks(env, file, extra) {
+  return makeLoader(env, extra)(file);
+}
+function makeLoader(env, extra) {
   const cache = new Map();
   const load = target => {
     const resolved = path.resolve(__dirname, '../src', target);
@@ -84,7 +92,7 @@ function loadWithExtraMocks(env, file, extra) {
     }, module, module.exports);
     return module.exports;
   };
-  return load(file);
+  return load;
 }
 
 const points = count => Array.from({ length: count }, (_, i) => ({ lat: 35 + i * 0.000001, lng: 139, speed: 4, timestamp: 100000 + i * 100 }));
@@ -414,4 +422,86 @@ test('disabling RaceBox while a connect is in flight cancels it and never subscr
   assert.equal(ble.monitored, 0, 'no notifications subscribed after disable');
   assert.equal(store.getState().status, 'off');
   assert.ok(ble.cancelled.includes('rb1'), 'pending/finished connection is cancelled');
+});
+
+// RaceBox mock that is never in range: every connect attempt fails
+function absentRaceBoxMocks() {
+  const ble = { connects: 0, cancelled: [] };
+  class BleManager {
+    async state() { return 'PoweredOn'; }
+    connectToDevice() { ble.connects++; return Promise.reject(new Error('Operation timed out')); }
+    async cancelDeviceConnection(id) { ble.cancelled.push(id); }
+    async requestConnectionPriorityForDevice() {}
+    onDeviceDisconnected() { return { remove() {} }; }
+  }
+  return {
+    ble,
+    mocks: {
+      'react-native': {
+        Platform: { OS: 'android', Version: 34 },
+        PermissionsAndroid: {
+          PERMISSIONS: { BLUETOOTH_SCAN: 's', BLUETOOTH_CONNECT: 'c', ACCESS_FINE_LOCATION: 'l' },
+          RESULTS: { GRANTED: 'granted' },
+          requestMultiple: async () => ({ s: 'granted', c: 'granted' }),
+        },
+      },
+      'react-native-ble-plx': { BleManager },
+    },
+  };
+}
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); };
+
+test('RaceBox is searched only while recording and given up after the search window', async t => {
+  const env = environment();
+  env.values.set('external_gps_settings', JSON.stringify({ enabled: true, deviceId: 'rb1', deviceName: 'RaceBox Mini', recordHz: 1 }));
+  const { ble, mocks } = absentRaceBoxMocks();
+  let now = 1000000;
+  const realNow = Date.now;
+  Date.now = () => now;
+  t.after(() => { Date.now = realNow; });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const advance = async ms => { now += ms; t.mock.timers.tick(ms); await settle(); };
+  const load = makeLoader(env, mocks);
+  const ext = load('store/externalGpsStore.ts').useExternalGpsStore;
+  const tracking = load('store/trackingStore.ts').useTrackingStore;
+
+  await ext.getState().init();
+  await settle();
+  assert.equal(ble.connects, 0, 'no Bluetooth use at app start');
+
+  await tracking.getState().startTracking();
+  await settle();
+  assert.equal(ble.connects, 1, 'recording start begins the search');
+  assert.equal(ext.getState().status, 'reconnecting');
+
+  for (let i = 0; i < 100 && ext.getState().status !== 'notFound'; i++) await advance(5000);
+  assert.equal(ext.getState().status, 'notFound');
+  const attempts = ble.connects;
+  assert.ok(attempts >= 4 && attempts <= 12, `backoff keeps attempts modest (${attempts})`);
+  await advance(10 * 60 * 1000);
+  assert.equal(ble.connects, attempts, 'no more attempts after giving up');
+
+  await ext.getState().connect(); // manual 再検索 restarts the search window
+  await settle();
+  assert.equal(ble.connects, attempts + 1);
+  assert.equal(ext.getState().status, 'reconnecting');
+
+  assert.equal(await tracking.getState().stopTracking('user'), null);
+  await settle();
+  assert.equal(ext.getState().status, 'off', 'stopping the recording disconnects');
+  const afterStop = ble.connects;
+  await advance(10 * 60 * 1000);
+  assert.equal(ble.connects, afterStop, 'no retries once recording has stopped');
+});
+
+test('enabling RaceBox outside a recording does not connect until the next recording', async () => {
+  const env = environment();
+  env.values.set('external_gps_settings', JSON.stringify({ enabled: false, deviceId: 'rb1', deviceName: 'RaceBox Mini', recordHz: 1 }));
+  const { ble, mocks } = absentRaceBoxMocks();
+  const load = makeLoader(env, mocks);
+  const ext = load('store/externalGpsStore.ts').useExternalGpsStore;
+  await ext.getState().init();
+  await ext.getState().setEnabled(true);
+  await settle();
+  assert.equal(ble.connects, 0);
 });

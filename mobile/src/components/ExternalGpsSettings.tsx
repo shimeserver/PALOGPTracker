@@ -8,6 +8,7 @@ const STATUS_LABEL: Record<ExternalGpsStatus, string> = {
   connecting: '接続中…',
   connected: '接続済み',
   reconnecting: '再接続中…',
+  notFound: '見つかりません（スマホGPSで記録中）',
   error: 'エラー',
 };
 
@@ -32,6 +33,7 @@ export default function ExternalGpsSettings() {
       <Text style={styles.desc}>
         RaceBox Mini / Mini S / Micro を Bluetooth で接続し、最大25Hzで受信した位置情報を、選択した頻度（最大10Hz）で記録します。
         外部GPSが途切れた区間は自動でスマホのGPSに切り替わります。
+        記録を始めると自動で探して接続し、見つからなければスマホのGPSで記録します（記録停止で切断）。
       </Text>
 
       {s.deviceId ? (
@@ -60,9 +62,9 @@ export default function ExternalGpsSettings() {
           {s.error && s.status !== 'connected' && <Text style={styles.error}>{s.error}</Text>}
 
           <View style={styles.btnRow}>
-            {s.enabled && (s.status === 'off' || s.status === 'error') && (
+            {s.enabled && (s.status === 'off' || s.status === 'error' || s.status === 'notFound') && (
               <TouchableOpacity style={styles.btnPrimary} onPress={() => s.connect()}>
-                <Text style={styles.btnPrimaryText}>接続</Text>
+                <Text style={styles.btnPrimaryText}>{isTracking ? '再検索' : '接続テスト'}</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity style={styles.btn} onPress={() => s.startScan()} disabled={isTracking}>

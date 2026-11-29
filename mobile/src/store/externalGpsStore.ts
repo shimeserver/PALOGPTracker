@@ -1,6 +1,8 @@
 // 外部GPSレシーバー（RaceBox Mini / Mini S / Micro）の BLE 接続管理。
 // 受信した測位を間引いて trackingStore に流す。外部GPSが有効な測位を出している間は
 // スマホ内蔵GPSの点は trackingStore 側で捨てられ、途切れたら自動で内蔵GPSに戻る。
+// 接続は記録中だけ: 記録開始で探し始め、見つからなければその記録はスマホGPSのみで続け、
+// 記録停止で切断する（RaceBox無しで記録する日に Bluetooth を延々と使い続けないため）。
 import { create } from 'zustand';
 import { PermissionsAndroid, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -15,12 +17,17 @@ const SETTINGS_KEY = 'external_gps_settings';
 const UART_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const UART_TX_CHAR = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // デバイス→スマホ (notify)
 
-const RECONNECT_DELAY_MS = 3000;
+const RECONNECT_MIN_MS = 3000;   // 切断・失敗直後の再接続待ち
+const RECONNECT_MAX_MS = 30000;  // 失敗が続いたら間隔を伸ばす（電池対策）
+// 記録開始から RaceBox を探す時間。過ぎても一度もつながらなければ、その記録はスマホGPSのみ。
+// アプリで記録を始めてから RaceBox の電源を入れることもあるので短すぎない値にする
+const SEARCH_WINDOW_MS = 3 * 60 * 1000;
 const UI_UPDATE_INTERVAL_MS = 250; // 25Hz全部で再描画しないよう UI 反映は 4Hz に間引く
 const SCAN_DURATION_MS = 10000;
 
 export type RecordHz = 1 | 2 | 5 | 10;
-export type ExternalGpsStatus = 'off' | 'scanning' | 'connecting' | 'connected' | 'reconnecting' | 'error';
+// notFound = 記録開始から探す時間内に見つからなかった（手動の「再検索」で探し直せる）
+export type ExternalGpsStatus = 'off' | 'scanning' | 'connecting' | 'connected' | 'reconnecting' | 'notFound' | 'error';
 
 export interface ScanResult { id: string; name: string; rssi: number | null }
 
@@ -62,6 +69,11 @@ let manualDisconnect = false;
 // （以前は接続処理の途中で無効化しても止まらず、完了後に受信を始めて記録に混ざった）
 let connectGen = 0;
 let inFlightGen = 0; // 進行中の接続試行の世代（0=なし）
+// 記録セッション（記録中だけ自動で接続・再接続する）
+let sessionActive = false;
+let searchUntil = 0;            // 一度もつながっていない間、探し続ける期限
+let connectedInSession = false; // この記録中に一度でもつながったか（以降は切れても再接続を続ける）
+let reconnectDelay = RECONNECT_MIN_MS;
 const parser = new RaceBoxStreamParser();
 let lastUiUpdate = 0;
 const sampler = new FixSampler();
@@ -147,8 +159,35 @@ function scheduleReconnect() {
     useExternalGpsStore.setState({ status: manualDisconnect ? 'off' : 'error' });
     return;
   }
+  // 記録していない間は自動で再接続しない（Bluetoothを使い続けない）
+  if (!sessionActive) { useExternalGpsStore.setState({ status: 'off' }); return; }
+  // 記録開始から一度もつながらないまま探す時間を過ぎた → この記録はスマホGPSのみで続ける
+  if (!connectedInSession && Date.now() >= searchUntil) {
+    useExternalGpsStore.setState({ status: 'notFound' });
+    return;
+  }
   useExternalGpsStore.setState({ status: 'reconnecting' });
-  reconnectTimer = setTimeout(() => { reconnectTimer = null; void connectInternal(); }, RECONNECT_DELAY_MS);
+  const delay = reconnectDelay;
+  reconnectDelay = Math.min(reconnectDelay * 2, RECONNECT_MAX_MS);
+  reconnectTimer = setTimeout(() => { reconnectTimer = null; void connectInternal(); }, delay);
+}
+
+// 記録開始: 登録済み・有効なら探し始める（記録自体はスマホGPSで即開始し、つながれば自動で切替）
+function startSession() {
+  sessionActive = true;
+  connectedInSession = device != null; // 手動で接続済みならそのまま使う
+  searchUntil = Date.now() + SEARCH_WINDOW_MS;
+  reconnectDelay = RECONNECT_MIN_MS;
+  const s = useExternalGpsStore.getState();
+  if (s.enabled && s.deviceId && !device) void connectInternal();
+}
+
+// 記録終了: 切断して探すのもやめる（RaceBox側も省電力に戻れる）
+function endSession() {
+  sessionActive = false;
+  connectedInSession = false;
+  const s = useExternalGpsStore.getState();
+  if (device || inFlightGen !== 0 || reconnectTimer || s.status !== 'off') void s.disconnect();
 }
 
 async function connectInternal(): Promise<void> {
@@ -192,6 +231,8 @@ async function connectInternal(): Promise<void> {
       for (const fix of parser.push(base64ToBytes(ch.value))) handleFix(fix);
     });
     useExternalGpsStore.setState({ status: 'connected', error: null });
+    reconnectDelay = RECONNECT_MIN_MS;
+    if (sessionActive) connectedInSession = true;
   } catch (e) {
     if (stale()) return; // 中止された試行のエラー（キャンセル由来）は表示も再試行もしない
     teardownLink();
@@ -226,7 +267,8 @@ export const useExternalGpsStore = create<ExternalGpsState>((set, get) => ({
   measuredHz: 0,
   scanResults: [],
 
-  // アプリ起動時に1回呼ぶ: 設定を読み込み、有効なら自動接続
+  // アプリ起動時に1回呼ぶ: 設定を読み込み、記録の開始・終了に合わせて接続するよう購読する
+  // （アプリ起動時には接続しない）
   init: async () => {
     if (get().loaded) return;
     try {
@@ -242,7 +284,13 @@ export const useExternalGpsStore = create<ExternalGpsState>((set, get) => ({
       }
     } catch {}
     set({ loaded: true });
-    if (get().enabled && get().deviceId) void connectInternal();
+    let wasTracking = useTrackingStore.getState().isTracking;
+    useTrackingStore.subscribe(state => {
+      if (state.isTracking === wasTracking) return;
+      wasTracking = state.isTracking;
+      if (state.isTracking) startSession(); else endSession();
+    });
+    if (wasTracking) startSession();
   },
 
   startScan: async () => {
@@ -285,7 +333,12 @@ export const useExternalGpsStore = create<ExternalGpsState>((set, get) => ({
     await connectInternal();
   },
 
-  connect: async () => { await connectInternal(); },
+  // 手動の接続／再検索: 記録中なら探す時間をもう一度とり直す
+  connect: async () => {
+    if (sessionActive) searchUntil = Date.now() + SEARCH_WINDOW_MS;
+    reconnectDelay = RECONNECT_MIN_MS;
+    await connectInternal();
+  },
 
   disconnect: async () => {
     manualDisconnect = true;
@@ -307,7 +360,8 @@ export const useExternalGpsStore = create<ExternalGpsState>((set, get) => ({
   setEnabled: async (v) => {
     set({ enabled: v });
     await saveSettings();
-    if (v) { if (get().deviceId) await connectInternal(); }
+    // 有効化しても記録中でなければ接続しない（次の記録開始時に探す）
+    if (v) { if (get().deviceId && sessionActive) await get().connect(); }
     else await get().disconnect();
   },
 
