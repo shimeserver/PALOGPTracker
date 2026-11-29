@@ -25,6 +25,8 @@ function environment() {
       },
       async readAsStringAsync(key) { if (!files.has(key)) throw Error('missing'); return files.get(key); },
       async deleteAsync(key) { files.delete(key); },
+      async getInfoAsync() { return { exists: true }; },
+      async readDirectoryAsync(dir) { return [...files.keys()].filter(k => k.startsWith(dir)).map(k => k.slice(dir.length)); },
     },
     '../firebase/routes': { async saveRoute(route) {
       if (calls.offline) throw Error('offline');
@@ -63,8 +65,28 @@ function environment() {
     }, module, module.exports);
     return module.exports;
   }
-  return { values, files, calls, load };
+  return { values, files, calls, load, hasMock: name => name in mocks, mock: name => { if (mocks[name]) return mocks[name]; throw Error('Unexpected import: ' + name); } };
 }
+function loadWithExtraMocks(env, file, extra) {
+  const cache = new Map();
+  const load = target => {
+    const resolved = path.resolve(__dirname, '../src', target);
+    if (cache.has(resolved)) return cache.get(resolved).exports;
+    const module = { exports: {} }; cache.set(resolved, module);
+    const code = ts.transpileModule(fs.readFileSync(resolved, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
+    }).outputText;
+    new Function('require', 'module', 'exports', code)(name => {
+      if (extra[name]) return extra[name];
+      if (env.hasMock(name)) return env.mock(name);
+      if (name.startsWith('.')) return load(path.relative(path.resolve(__dirname, '../src'), path.resolve(path.dirname(resolved), name + '.ts')));
+      return env.mock(name);
+    }, module, module.exports);
+    return module.exports;
+  };
+  return load(file);
+}
+
 const points = count => Array.from({ length: count }, (_, i) => ({ lat: 35 + i * 0.000001, lng: 139, speed: 4, timestamp: 100000 + i * 100 }));
 const route = count => ({ userId: 'user', startTime: 100000, endTime: 100000 + count * 100, points: points(count), name: 'test', mode: 'walk', tags: [], totalDistance: 1, avgSpeed: 4, maxSpeed: 4, createdAt: 100000, source: 'recorded' });
 
@@ -122,7 +144,7 @@ test('legacy queue migration and repeated upload failures never drop routes', as
   const queue = env.load('utils/uploadQueue.ts');
   assert.equal((await queue.getPendingRoutes())[0].points.length, 1600);
   assert.equal(env.values.has('pending_routes'), false);
-  for (let i = 0; i < 7; i++) assert.deepEqual(await queue.flushPendingRoutes(), { uploaded: 0, remaining: 1, dropped: 0 });
+  for (let i = 0; i < 7; i++) assert.deepEqual(await queue.flushPendingRoutes(), { uploaded: 0, remaining: 1, dropped: 0, unreadable: 0 });
   env.calls.offline = false;
   await Promise.all([queue.flushPendingRoutes(), queue.flushPendingRoutes()]);
   assert.equal(env.calls.uploaded.length, 1);
@@ -245,4 +267,151 @@ test('completion of an older upload cannot delete a resumed queued recording', a
   await queue.flushPendingRoutes();
   assert.equal(env.calls.uploaded.at(-1).points.length, 700);
   assert.equal((await queue.getPendingRoutes()).length, 0);
+});
+
+const locs = pts => pts.map(p => ({ timestamp: p.timestamp, coords: { latitude: p.lat, longitude: p.lng, speed: 1, accuracy: 1 } }));
+
+test('unreadable legacy recovery can be discarded so recording can start again', async () => {
+  const env = environment();
+  env.values.set('route_recovery', 'too big');
+  env.calls.failRead = 'route_recovery'; // CursorWindow: a >2MB row cannot be read
+  const tracking = env.load('store/trackingStore.ts');
+  await assert.rejects(tracking.loadRecovery());
+  await assert.rejects(tracking.useTrackingStore.getState().startTracking(), /破棄/);
+  await tracking.clearRecovery();
+  assert.equal(env.values.has('route_recovery'), false);
+  env.calls.failRead = null;
+  await tracking.useTrackingStore.getState().startTracking();
+  assert.equal(tracking.useTrackingStore.getState().isTracking, true);
+});
+
+test('a torn chunk is salvaged, rewritten cleanly, and still blocks silent overwrite', async () => {
+  const env = environment();
+  const store = env.load('utils/pointStorage.ts');
+  const tracking = env.load('store/trackingStore.ts');
+  await store.writePointData('route_recovery_v2', { points: points(1200), startTime: 100000, mode: 'car', savedAt: 1 }, true);
+  env.files.set([...env.files.keys()][0], ''); // power cut: manifest durable, chunk data not
+  const recovered = await tracking.loadRecovery();
+  assert.equal(recovered.points.length, 700);
+  assert.equal(recovered.lostPoints, 500);
+  assert.deepEqual(recovered.points, points(1200).slice(500));
+  const again = await tracking.loadRecovery(); // the rewrite is readable without salvage
+  assert.equal(again.points.length, 700);
+  assert.equal(again.lostPoints, undefined);
+  await assert.rejects(tracking.useTrackingStore.getState().startTracking(), /前回の記録/);
+  await tracking.clearRecovery();
+  assert.equal(env.files.size, 0);
+  await tracking.useTrackingStore.getState().startTracking();
+});
+
+test('a corrupt manifest can still be removed together with its files', async () => {
+  const env = environment(), store = env.load('utils/pointStorage.ts');
+  await store.writePointData('route_recovery_v2', route(1200));
+  const m = JSON.parse(env.values.get('route_recovery_v2'));
+  env.values.set('route_recovery_v2', JSON.stringify({ ...m, count: 5 }));
+  await assert.rejects(store.readPointData('route_recovery_v2'));
+  await store.removePointData('route_recovery_v2');
+  assert.equal(env.values.has('route_recovery_v2'), false);
+  assert.equal(env.files.size, 0);
+});
+
+test('a full rewrite sweeps orphaned chunk files of the same key only', async () => {
+  const env = environment(), store = env.load('utils/pointStorage.ts');
+  await store.writePointData('pending_routes_v2/user_1', route(600));
+  await store.writePointData('pending_routes_v2/user_10', route(600));
+  const orphan = 'file:///documents/gps-point-chunks/pending_5f_routes_5f_v2_2f_user_5f_1_2f_points_2f_old_2f_0.json';
+  env.files.set(orphan, '[]');
+  await store.writePointData('pending_routes_v2/user_1', route(1100));
+  assert.equal(env.files.has(orphan), false);
+  assert.equal((await store.readPointData('pending_routes_v2/user_1')).points.length, 1100);
+  assert.equal((await store.readPointData('pending_routes_v2/user_10')).points.length, 600);
+});
+
+test('unreadable legacy queue no longer blocks stopping and saving', async () => {
+  const env = environment();
+  env.values.set('pending_routes', '[]');
+  env.calls.failRead = 'pending_routes';
+  const tracking = env.load('store/trackingStore.ts');
+  const queue = env.load('utils/uploadQueue.ts');
+  const store = tracking.useTrackingStore;
+  await store.getState().startTracking();
+  store.getState().setTrackingMode('walk');
+  store.getState().addPoints(locs(points(100)));
+  assert.equal(await store.getState().stopTracking('user'), 'queued');
+  assert.equal(queue.isLegacyQueueUnreadable(), true);
+  assert.equal(env.values.get('pending_routes'), '[]', 'legacy data is kept, not deleted');
+  await store.getState().startTracking();
+});
+
+test('one unreadable queued route does not stop the others from uploading', async () => {
+  const env = environment(), queue = env.load('utils/uploadQueue.ts');
+  await queue.enqueuePendingRoute(route(600));
+  await queue.enqueuePendingRoute({ ...route(700), startTime: 200000 });
+  const brokenChunk = [...env.files.keys()].find(k => k.includes('user_5f_100000'));
+  env.files.delete(brokenChunk);
+  env.calls.offline = false;
+  assert.deepEqual(await queue.flushPendingRoutes(), { uploaded: 1, remaining: 1, dropped: 0, unreadable: 1 });
+  assert.equal(env.calls.uploaded[0].startTime, 200000);
+  assert.equal(await queue.getPendingRouteCount(), 1, 'the unreadable route is kept');
+});
+
+test('a corrupt queued entry is replaced by the full recording of the same trip', async () => {
+  const env = environment(), queue = env.load('utils/uploadQueue.ts');
+  await queue.enqueuePendingRoute(route(600));
+  env.files.delete([...env.files.keys()][0]);
+  await queue.enqueuePendingRoute(route(600));
+  assert.equal((await queue.getPendingRoutes())[0].points.length, 600);
+  assert.equal(await queue.getPendingRouteCount(), 1);
+});
+
+test('legacy migration keeps the longer of two snapshots of the same trip', async () => {
+  const env = environment();
+  env.values.set('pending_routes', JSON.stringify([route(600), route(900)]));
+  const queue = env.load('utils/uploadQueue.ts');
+  const routes = await queue.getPendingRoutes();
+  assert.equal(routes.length, 1);
+  assert.equal(routes[0].points.length, 900);
+});
+
+test('disabling RaceBox while a connect is in flight cancels it and never subscribes', async () => {
+  const env = environment();
+  let resolveConnect;
+  const ble = { cancelled: [], monitored: 0 };
+  const fakeDevice = {
+    id: 'rb1',
+    requestMTU: async () => fakeDevice,
+    discoverAllServicesAndCharacteristics: async () => {},
+    monitorCharacteristicForService: () => { ble.monitored++; return { remove() {} }; },
+  };
+  class BleManager {
+    async state() { return 'PoweredOn'; }
+    connectToDevice() { return new Promise(resolve => { resolveConnect = () => resolve(fakeDevice); }); }
+    async cancelDeviceConnection(id) { ble.cancelled.push(id); }
+    async requestConnectionPriorityForDevice() {}
+    onDeviceDisconnected() { return { remove() {} }; }
+  }
+  const mocks = {
+    'react-native': {
+      Platform: { OS: 'android', Version: 34 },
+      PermissionsAndroid: {
+        PERMISSIONS: { BLUETOOTH_SCAN: 's', BLUETOOTH_CONNECT: 'c', ACCESS_FINE_LOCATION: 'l' },
+        RESULTS: { GRANTED: 'granted' },
+        requestMultiple: async () => ({ s: 'granted', c: 'granted' }),
+      },
+    },
+    'react-native-ble-plx': { BleManager },
+  };
+  const ext = loadWithExtraMocks(env, 'store/externalGpsStore.ts', mocks);
+  const store = ext.useExternalGpsStore;
+  store.setState({ loaded: true });
+  const selecting = store.getState().selectDevice({ id: 'rb1', name: 'RaceBox Mini 123', rssi: -50 });
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(store.getState().status, 'connecting');
+  await store.getState().setEnabled(false); // user turns it off mid-connect
+  resolveConnect();
+  await selecting;
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(ble.monitored, 0, 'no notifications subscribed after disable');
+  assert.equal(store.getState().status, 'off');
+  assert.ok(ble.cancelled.includes('rb1'), 'pending/finished connection is cancelled');
 });

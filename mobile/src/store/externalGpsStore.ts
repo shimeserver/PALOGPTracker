@@ -58,7 +58,10 @@ let disconnectSub: Subscription | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let scanTimer: ReturnType<typeof setTimeout> | null = null;
 let manualDisconnect = false;
-let connecting = false;
+// 接続試行の世代。切断・無効化・端末変更のたびに進め、進行中の古い接続処理を無効にする
+// （以前は接続処理の途中で無効化しても止まらず、完了後に受信を始めて記録に混ざった）
+let connectGen = 0;
+let inFlightGen = 0; // 進行中の接続試行の世代（0=なし）
 const parser = new RaceBoxStreamParser();
 let lastUiUpdate = 0;
 const sampler = new FixSampler();
@@ -130,6 +133,7 @@ function handleFix(fix: RaceBoxFix) {
   }
 
   if (!fix.validFix || fix.hAcc > 50) return;
+  if (!useExternalGpsStore.getState().enabled) return; // 無効化済みの端末の測位は記録に入れない
   const tracking = useTrackingStore.getState();
   if (!tracking.isTracking || tracking.isPaused) { sampler.reset(); return; }
   if (!sampler.accept(fix.timestamp, useExternalGpsStore.getState().recordHz)) return;
@@ -149,17 +153,23 @@ function scheduleReconnect() {
 
 async function connectInternal(): Promise<void> {
   const s = useExternalGpsStore.getState();
-  if (!s.deviceId || connecting) return;
-  connecting = true;
+  if (!s.deviceId) return;
+  // 最新の接続試行が進行中なら重ねない（切断等で世代が進んでいれば新しく始める）
+  if (inFlightGen !== 0 && inFlightGen === connectGen) return;
+  const gen = ++connectGen;
+  inFlightGen = gen;
+  const stale = () => gen !== connectGen;
   manualDisconnect = false;
   clearReconnect();
   if (s.status !== 'reconnecting') useExternalGpsStore.setState({ status: 'connecting', error: null });
   try {
     if (!(await requestBlePermissions())) throw new Error('Bluetoothの許可が必要です');
     await ensureBluetoothOn();
+    if (stale()) return;
     const m = getManager();
     teardownLink();
     let d = await m.connectToDevice(s.deviceId, { timeout: 10000 });
+    if (stale()) { await m.cancelDeviceConnection(d.id).catch(() => {}); return; }
     // 25Hz × 88byte を1通知で受けられるよう MTU を広げる（失敗しても分割受信で動く）
     d = await d.requestMTU(247).catch(() => d);
     if (Platform.OS === 'android') {
@@ -167,6 +177,8 @@ async function connectInternal(): Promise<void> {
       await m.requestConnectionPriorityForDevice(d.id, 1 as unknown as import('react-native-ble-plx').ConnectionPriority).catch(() => {});
     }
     await d.discoverAllServicesAndCharacteristics();
+    // 接続処理中に切断・無効化・別端末の選択があった場合は、この接続を捨てる
+    if (stale()) { await m.cancelDeviceConnection(d.id).catch(() => {}); return; }
     device = d;
     hzWindowStart = Date.now(); hzCount = 0;
     disconnectSub = m.onDeviceDisconnected(d.id, () => {
@@ -181,14 +193,17 @@ async function connectInternal(): Promise<void> {
     });
     useExternalGpsStore.setState({ status: 'connected', error: null });
   } catch (e) {
+    if (stale()) return; // 中止された試行のエラー（キャンセル由来）は表示も再試行もしない
     teardownLink();
+    // 接続済み・探索失敗の半端な状態を残すと、再試行が「接続済み」エラーで失敗し続けるため切っておく
+    if (manager) await manager.cancelDeviceConnection(s.deviceId).catch(() => {});
     const msg = e instanceof Error ? e.message : String(e);
     // 権限・BT OFF は自動再試行しても無駄なのでエラーで止める
     const fatal = /許可|Bluetoothをオン/.test(msg);
     useExternalGpsStore.setState({ error: msg, status: fatal ? 'error' : useExternalGpsStore.getState().status });
     if (!fatal) scheduleReconnect();
   } finally {
-    connecting = false;
+    if (inFlightGen === gen) inFlightGen = 0;
   }
 }
 
@@ -263,7 +278,8 @@ export const useExternalGpsStore = create<ExternalGpsState>((set, get) => ({
 
   selectDevice: async (d) => {
     get().stopScan();
-    if (device && device.id !== d.id) await get().disconnect();
+    // 接続処理中（device未確定）でも別端末なら切る。でないと旧端末が繋がったまま新端末名が表示される
+    if (get().deviceId && get().deviceId !== d.id) await get().disconnect();
     set({ deviceId: d.id, deviceName: d.name, enabled: true, scanResults: [] });
     await saveSettings();
     await connectInternal();
@@ -273,10 +289,12 @@ export const useExternalGpsStore = create<ExternalGpsState>((set, get) => ({
 
   disconnect: async () => {
     manualDisconnect = true;
+    connectGen++; // 進行中の接続処理を無効化（完了しても受信を始めない）
     clearReconnect();
-    const d = device;
+    // 接続処理中は device が未確定なので、登録済みIDでも保留中の接続をキャンセルする
+    const id = device?.id ?? get().deviceId;
     teardownLink();
-    if (d) await getManager().cancelDeviceConnection(d.id).catch(() => {});
+    if (id && manager) await manager.cancelDeviceConnection(id).catch(() => {});
     set({ status: 'off', measuredHz: 0, lastFix: null });
   },
 

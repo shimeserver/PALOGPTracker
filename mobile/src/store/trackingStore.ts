@@ -6,7 +6,7 @@ import { TrackPoint, Route, TrackingMode } from '../types';
 import { enqueuePendingRoute, flushPendingRoutes, hasPendingRoute } from '../utils/uploadQueue';
 import { bridgeGaps } from '../utils/gapBridge';
 import type { RaceBoxFix } from '../utils/raceboxParser';
-import { storageOperation, readPointData, writePointData, removePointData } from '../utils/pointStorage';
+import { storageOperation, readPointData, writePointData, removePointData, salvagePointData } from '../utils/pointStorage';
 
 const RECOVERY_KEY = 'route_recovery';
 const RECOVERY_V2_KEY = 'route_recovery_v2';
@@ -16,11 +16,28 @@ export interface RecoveryData {
   startTime: number;
   mode: TrackingMode;
   savedAt: number;
+  // 読み込めずに失われた点数（電源断で一部のファイルが壊れていた場合）。保存はしない
+  lostPoints?: number;
 }
 
 export async function loadRecovery(): Promise<RecoveryData | null> {
   return storageOperation(async () => {
-    const saved = await readPointData<RecoveryData>(RECOVERY_V2_KEY);
+    let saved: RecoveryData | null;
+    try {
+      saved = await readPointData<RecoveryData>(RECOVERY_V2_KEY);
+    } catch (error) {
+      // 一部が壊れていても（電源断でファイルが書ききれていない等）読める分は救出し、
+      // 正常な形で書き直す。こうしないと読み込みエラーのまま記録開始も破棄もできなくなる
+      const salvaged = await salvagePointData<RecoveryData>(RECOVERY_V2_KEY).catch(() => null);
+      const pts = salvaged?.data.points;
+      if (!salvaged || !pts || pts.length < 2 || !Number.isFinite(salvaged.data.startTime)) throw error;
+      const repaired: RecoveryData = {
+        points: pts, startTime: salvaged.data.startTime,
+        mode: salvaged.data.mode ?? 'car', savedAt: salvaged.data.savedAt ?? Date.now(),
+      };
+      await writePointData(RECOVERY_V2_KEY, repaired);
+      return { ...repaired, lostPoints: salvaged.lost };
+    }
     if (saved) return saved;
     const raw = await AsyncStorage.getItem(RECOVERY_KEY);
     if (!raw) return null;
@@ -283,7 +300,10 @@ export const useTrackingStore = create<TrackingState>((set, get) => ({
   startTracking: async () => {
     if (get().isSaving) throw new Error('保存完了までお待ちください');
     // Fail closed on an unreadable backup instead of replacing it with a new trip.
-    const previous = await loadRecovery();
+    // （記録画面に「破棄」の案内が出るので、ユーザーが判断して先へ進める）
+    const previous = await loadRecovery().catch(() => {
+      throw new Error('前回の記録のバックアップを読み込めません。記録画面の案内から再試行または破棄してください');
+    });
     if (previous && previous.points.length >= 2) throw new Error('前回の記録を保存・再開、または破棄してから開始してください');
     if (get().currentPoints.length >= 2) throw new Error('未保存の記録があります。保存を再試行してください');
     const fg = await Location.requestForegroundPermissionsAsync();
