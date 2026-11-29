@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { getUserLandmarks, getVisits, deleteLandmark, updateLandmark, mergeLandmarks, deleteVisit, uploadLandmarkPhotoFromUrl } from '../firebase/data';
+import { getUserLandmarks, getVisits, deleteLandmark, updateLandmark, mergeLandmarks, deleteVisit, persistLandmarkPhoto, PHOTO_PERSIST_HELP } from '../firebase/data';
 import { categorizeByName, placeTypeToCategory, SPOT_CATEGORIES } from '../utils/spotCategory';
-import type { Landmark, Visit } from '../firebase/data';
+import type { Landmark, LandmarkPhoto, Visit } from '../firebase/data';
 
 const NO_PHOTO_PLACEHOLDER = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='90' viewBox='0 0 120 90'%3E%3Crect width='120' height='90' fill='%23f3f4f6'/%3E%3Ccircle cx='60' cy='34' r='14' fill='%23d1d5db'/%3E%3Cellipse cx='60' cy='68' rx='24' ry='14' fill='%23d1d5db'/%3E%3C/svg%3E`;
 
@@ -106,12 +106,24 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
     getUserLandmarks(userId).then(l => { setLandmarks(l); setLoading(false); onCountChange(l.length); });
   }, [userId, active]);
 
-  // 期限切れ写真の自己修復: placeIdから新しいURLを取得して表示し、Storageへ永続保存し直す
+  // 期限切れ写真の自己修復: placeIdから写真を取り直してStorageへ永続保存し、表示を差し替える
   const healingRef = useRef<Set<string>>(new Set());
+  const photoHelpShownRef = useRef(false); // 永続保存できない理由の案内はセッション中1回だけ
+  const applyPersistedPhoto = (lm: Landmark, photo: LandmarkPhoto) => {
+    // 表示に失敗した先頭（一時URL）を置き換え、永続保存済みの写真（カメラで撮った写真など）は残す
+    const photos = [photo, ...(lm.photos || []).slice(1).filter(p => p.storagePath)];
+    updateLandmark(lm.id!, { photos }).catch(() => {});
+    setLandmarks(prev => prev.map(x => x.id === lm.id ? { ...x, photos } : x));
+    setSelected(prev => (prev && prev.id === lm.id) ? { ...prev, photos } : prev);
+  };
   const healPhoto = async (lm: Landmark): Promise<string | null> => {
     if (!lm.placeId || !lm.id) return null;
     if (healingRef.current.has(lm.id)) return null; // 同一スポットの多重修復を防ぐ
     healingRef.current.add(lm.id);
+    // 1) Places API (New) 経由で取得→永続保存（成功すれば以後は期限切れしない）
+    const r = await persistLandmarkPhoto(userId, lm.id, { placeId: lm.placeId }).catch(() => null);
+    if (r?.persisted && r.photo) { applyPersistedPhoto(lm, r.photo); return r.photo.url; }
+    // 2) 使えなければ旧APIで表示用の一時URLを取り直す（Electronならここから永続保存もできる）
     const svc = getPlacesService();
     if (!svc) return null;
     return new Promise(resolve => {
@@ -120,14 +132,8 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
           ? result.photos[0].getUrl({ maxWidth: 600 })
           : null;
         if (fresh) {
-          // 裏でStorageへ永続保存（成功時のみ差し替え。以後は期限切れしない）
-          uploadLandmarkPhotoFromUrl(userId, lm.id!, fresh).then(stored => {
-            if (stored && stored.storagePath) {
-              const photos = [stored, ...(lm.photos || []).slice(1).filter(p => p.storagePath)];
-              updateLandmark(lm.id!, { photos }).catch(() => {});
-              setLandmarks(prev => prev.map(x => x.id === lm.id ? { ...x, photos } : x));
-              setSelected(prev => (prev && prev.id === lm.id) ? { ...prev, photos } : prev);
-            }
+          persistLandmarkPhoto(userId, lm.id!, { googleUrl: fresh }).then(p => {
+            if (p.persisted && p.photo) applyPersistedPhoto(lm, p.photo);
           }).catch(() => {});
         }
         resolve(fresh);
@@ -226,13 +232,21 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
       category: categorizeByName(pendingPlace.name || selected.name) ?? placeTypeToCategory(pendingPlace.types || []),
       placeId: pid,
     };
-    // Google Places の一時URLをFirebase Storageに永続保存（既存写真は保持）
-    if (googlePhotoUrl && selected.id) {
-      const stored = await uploadLandmarkPhotoFromUrl(userId, selected.id, googlePhotoUrl);
-      if (stored) {
+    // 施設写真をFirebase Storageに永続保存（既存写真は保持）
+    if ((googlePhotoUrl || pid) && selected.id) {
+      const r = await persistLandmarkPhoto(userId, selected.id, { placeId: pid || undefined, googleUrl: googlePhotoUrl || undefined });
+      if (r.photo) {
         // 既存写真（Firebase Storage保存済み）は残し、新しい写真を先頭に追加
         const existingPhotos = (selected.photos || []).filter(p => p.storagePath);
-        patch.photos = [stored, ...existingPhotos];
+        patch.photos = [r.photo, ...existingPhotos];
+      }
+      if (!r.persisted && r.photo) {
+        // 一時URLのまま保存した（表示はできるが期限切れで消える）。理由が設定なら1回だけ案内
+        console.warn('[spot photo] not persisted:', r.reason);
+        if (r.reason === 'places-new-denied' && !photoHelpShownRef.current) {
+          photoHelpShownRef.current = true;
+          alert(`写真を永続保存できませんでした（一時的なURLで保存したため、後で表示されなくなります）。\n${PHOTO_PERSIST_HELP}`);
+        }
       }
     }
     if (newLat !== undefined && newLng !== undefined) { patch.lat = newLat; patch.lng = newLng; }

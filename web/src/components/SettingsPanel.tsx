@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { TileKey, ColorMode } from './RouteMapView';
-import { deleteAllUserRoutes, deleteAllUserLandmarks, getUserLandmarks, getVisits, deleteVisit, updateLandmark, uploadLandmarkPhotoFromUrl, migrateRoutesToChunks, deleteRoute } from '../firebase/data';
+import { deleteAllUserRoutes, deleteAllUserLandmarks, getUserLandmarks, getVisits, deleteVisit, updateLandmark, persistLandmarkPhoto, PHOTO_PERSIST_HELP, migrateRoutesToChunks, deleteRoute } from '../firebase/data';
 import { resetDensityCache } from './DensityOverlay';
 import { importRouteHistoryCsv, extractSpotsFromTimeline, saveDetectedSpots, parseGoogleTimelineJson, importTimelineRoutes } from '../utils/csvImport';
 import { exportRoutesGpx, exportRoutesCsv, downloadBlob, exportFilename } from '../utils/exportRoutes';
@@ -184,7 +184,7 @@ export default function SettingsPanel({ open, onClose, settings, onSettings, use
   const handleRestorePhotos = async () => {
     const service = getPlacesService();
     if (!service) { alert('地図が読み込まれていません。地図画面を開いてから再試行してください。'); return; }
-    if (!confirm('期限切れの写真URLを持つスポットをPlaces APIで自動復元します。\nスポット1件あたり約¥37の費用が発生します。続けますか？')) return;
+    if (!confirm('期限切れ・未保存の写真を持つスポットの写真をPlaces APIで取得し直し、Firebase Storageに永続保存します。\nスポット1件ごとにPlaces APIの利用料金が発生します。続けますか？')) return;
     setRestoring(true);
     const landmarks = await getUserLandmarks(userId);
     // Firebase Storage永続URL以外 = 期限切れ or 未保存 = 復元対象
@@ -202,34 +202,48 @@ export default function SettingsPanel({ open, onClose, settings, onSettings, use
         : '復元対象のスポットはありません。';
       alert(msg); setRestoring(false); return;
     }
-    let fixed = 0, failed = 0;
+    // 旧APIで表示用URLを取り直す（Places API (New) が使えない環境用。Electronならここから永続保存できる）
+    const legacyPhotoUrl = (placeId: string) => new Promise<string | null>(resolve => {
+      service.getDetails({ placeId, fields: ['photos'] }, (result, status) => {
+        resolve(status === google.maps.places.PlacesServiceStatus.OK && result?.photos?.[0]
+          ? result.photos[0].getUrl({ maxWidth: 600 }) : null);
+      });
+    });
+    let fixed = 0, failed = 0, noPhoto = 0;
+    let newApiDenied = false, aborted = false;
     for (let i = 0; i < targets.length; i++) {
       const lm = targets[i];
       setRestoreProgress(`${i + 1} / ${targets.length} — ${lm.name}`);
       try {
-        await new Promise<void>((resolve, reject) => {
-          service.getDetails(
-            { placeId: lm.placeId!, fields: ['photos'] },
-            async (result, status) => {
-              if (status !== google.maps.places.PlacesServiceStatus.OK || !result?.photos?.[0]) {
-                reject(new Error('no photo')); return;
-              }
-              const url = result.photos[0].getUrl({ maxWidth: 600 });
-              const stored = await uploadLandmarkPhotoFromUrl(userId, lm.id!, url);
-              if (stored) {
-                await updateLandmark(lm.id!, { photos: [stored] });
-                fixed++;
-              }
-              resolve();
-            }
-          );
-        });
+        let r = newApiDenied ? null : await persistLandmarkPhoto(userId, lm.id!, { placeId: lm.placeId });
+        if (r?.reason === 'places-new-denied') newApiDenied = true;
+        if (r?.reason === 'no-photo') { noPhoto++; continue; }
+        if (!r?.persisted) {
+          const url = await legacyPhotoUrl(lm.placeId!);
+          if (!url) { noPhoto++; continue; }
+          r = await persistLandmarkPhoto(userId, lm.id!, { googleUrl: url });
+        }
+        if (r.persisted && r.photo) {
+          // 永続保存できた時だけ書き換える。既存の保存済み写真（カメラで撮った写真など）は残す
+          await updateLandmark(lm.id!, { photos: [r.photo, ...lm.photos.filter(p => p.storagePath)] });
+          fixed++;
+        } else {
+          failed++;
+          // 1件目から永続保存できない環境なら、残りも同じなので料金をかけずに止める
+          if (fixed === 0 && newApiDenied) { aborted = true; break; }
+        }
       } catch { failed++; }
     }
     setRestoring(false);
     setRestoreProgress('');
     const noPlaceIdCount = landmarks.filter(lm => !lm.placeId && (lm.photos.length === 0 || lm.photos.some(p => !p.url.includes('firebasestorage.googleapis.com')))).length;
-    alert(`完了！\n復元成功: ${fixed}件　失敗: ${failed}件${noPlaceIdCount > 0 ? `\n\n※ ${noPlaceIdCount}件はplaceIDがなく復元不可（手動登録スポット）` : ''}`);
+    if (aborted) {
+      alert(`写真を永続保存できないため中止しました（このブラウザからは Google の写真を保存できません）。\n${PHOTO_PERSIST_HELP}`);
+      return;
+    }
+    alert(`完了！\n永続保存: ${fixed}件　失敗: ${failed}件${noPhoto > 0 ? `　写真なしの施設: ${noPhoto}件` : ''}`
+      + (newApiDenied && failed > 0 ? `\n\n${PHOTO_PERSIST_HELP}` : '')
+      + (noPlaceIdCount > 0 ? `\n\n※ ${noPlaceIdCount}件はplaceIDがなく復元不可（手動登録スポット）` : ''));
   };
 
   const handleDeduplicateAllVisits = async () => {

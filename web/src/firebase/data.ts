@@ -478,34 +478,81 @@ function urlToBlobViaCanvas(url: string): Promise<Blob> {
   });
 }
 
-// Google Places の一時URLをFirebase Storageに永続保存
-export async function uploadLandmarkPhotoFromUrl(
-  userId: string, landmarkId: string, googleUrl: string
-): Promise<LandmarkPhoto | null> {
+// --- スポット写真の永続保存 ---
+// 旧 Maps JS API の PlacePhoto.getUrl() が返すURL（maps.googleapis.com/.../PhotoService.GetPhoto）は
+// CORSヘッダーを返さないため、ブラウザからは画像の中身を読めず Storage へ保存できない
+// （Electron は main.cjs でCORSヘッダーを付けているので通る）。保存できないと一時URLのまま残り、
+// 期限切れで「取得したはずの写真が消える」。Places API (New) と実体の配信元(lh3.googleusercontent.com)は
+// CORS対応なので、ブラウザでもこちら経由なら保存できる（Places API (New) の有効化が必要）。
+const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
+
+export type PhotoPersistFailure = 'places-new-denied' | 'no-photo' | 'failed';
+export interface PhotoPersistResult {
+  photo: LandmarkPhoto | null; // persisted=false でも表示用の一時URLが入ることがある（storagePath 空）
+  persisted: boolean;          // true = Firebase Storage の永続URL
+  reason?: PhotoPersistFailure;
+}
+
+class PlacesNewDenied extends Error {}
+
+async function fetchPlacePhotoBlobViaPlacesNew(placeId: string, maxWidthPx = 600): Promise<Blob | null> {
+  if (!MAPS_KEY) throw new PlacesNewDenied('no key');
+  // fields はURLパラメータで指定（独自ヘッダーを付けるとCORSのプリフライトが必要になるため）
+  const det = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?fields=photos&key=${MAPS_KEY}`);
+  if (det.status === 403) throw new PlacesNewDenied(await det.text());
+  if (!det.ok) throw new Error(`place details ${det.status}`);
+  const name: string | undefined = (await det.json()).photos?.[0]?.name;
+  if (!name) return null; // 写真のない施設
+  const media = await fetch(`https://places.googleapis.com/v1/${name}/media?maxWidthPx=${maxWidthPx}&skipHttpRedirect=true&key=${MAPS_KEY}`);
+  if (media.status === 403) throw new PlacesNewDenied(await media.text());
+  if (!media.ok) throw new Error(`photo media ${media.status}`);
+  const photoUri: string | undefined = (await media.json()).photoUri;
+  if (!photoUri) throw new Error('no photoUri');
+  const img = await fetch(photoUri);
+  if (!img.ok) throw new Error(`photo ${img.status}`);
+  return img.blob();
+}
+
+async function uploadPhotoBlob(userId: string, landmarkId: string, blob: Blob): Promise<LandmarkPhoto> {
   const path = `landmarks/${userId}/${landmarkId}/${Date.now()}.jpg`;
   const storageRef = ref(storage, path);
-
-  // 方法1: 直接fetch
-  try {
-    const res = await fetch(googleUrl);
-    if (!res.ok) throw new Error('fetch failed');
-    const blob = await res.blob();
-    await uploadBytes(storageRef, blob);
-    const url = await getDownloadURL(storageRef);
-    return { url, storagePath: path, takenAt: Date.now() };
-  } catch {}
-
-  // 方法2: img→canvas経由（CORS回避）
-  try {
-    const blob = await urlToBlobViaCanvas(googleUrl);
-    await uploadBytes(storageRef, blob);
-    const url = await getDownloadURL(storageRef);
-    return { url, storagePath: path, takenAt: Date.now() };
-  } catch {}
-
-  // 最終手段: Google URLをそのまま保存（期限切れリスクあり）
-  return { url: googleUrl, storagePath: '', takenAt: Date.now() };
+  await uploadBytes(storageRef, blob);
+  return { url: await getDownloadURL(storageRef), storagePath: path, takenAt: Date.now() };
 }
+
+// スポット写真を取得して Firebase Storage に永続保存する。
+// placeId があれば Places API (New) 経由（ブラウザでも可）、だめなら googleUrl を直接/canvasで（Electronで可）。
+// どちらも失敗したら persisted=false（googleUrl があれば表示用に一時URLを photo に入れて返す）。
+export async function persistLandmarkPhoto(
+  userId: string, landmarkId: string, src: { placeId?: string; googleUrl?: string }
+): Promise<PhotoPersistResult> {
+  let reason: PhotoPersistFailure = 'failed';
+  if (src.placeId) {
+    try {
+      const blob = await fetchPlacePhotoBlobViaPlacesNew(src.placeId);
+      if (blob) return { photo: await uploadPhotoBlob(userId, landmarkId, blob), persisted: true };
+      reason = 'no-photo';
+    } catch (e) {
+      if (e instanceof PlacesNewDenied) reason = 'places-new-denied';
+    }
+  }
+  if (src.googleUrl) {
+    try {
+      const res = await fetch(src.googleUrl);
+      if (!res.ok) throw new Error('fetch failed');
+      return { photo: await uploadPhotoBlob(userId, landmarkId, await res.blob()), persisted: true };
+    } catch { /* canvasへ */ }
+    try {
+      const blob = await urlToBlobViaCanvas(src.googleUrl);
+      return { photo: await uploadPhotoBlob(userId, landmarkId, blob), persisted: true };
+    } catch { /* 永続化できず */ }
+    return { photo: { url: src.googleUrl, storagePath: '', takenAt: Date.now() }, persisted: false, reason };
+  }
+  return { photo: null, persisted: false, reason };
+}
+
+export const PHOTO_PERSIST_HELP =
+  'Google Cloud Console で「Places API (New)」を有効にし、地図用APIキーの「APIの制限」に追加すると、ブラウザからでも写真を永続保存できます。';
 
 // --- 愛車 CRUD ---
 export async function getUserCars(userId: string): Promise<Car[]> {
