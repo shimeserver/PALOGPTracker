@@ -10,7 +10,7 @@ import { useAuthStore } from '../../src/store/authStore';
 import { useCarStore } from '../../src/store/carStore';
 import { useExternalGpsStore, isExternalGpsLive } from '../../src/store/externalGpsStore';
 import { saveRoute } from '../../src/firebase/routes';
-import { flushPendingRoutes, getPendingRouteCount, enqueuePendingRoute } from '../../src/utils/uploadQueue';
+import { flushPendingRoutes, getPendingRouteCount, enqueuePendingRoute, isLegacyQueueUnreadable } from '../../src/utils/uploadQueue';
 import { bridgeGaps } from '../../src/utils/gapBridge';
 import { getUserLandmarks } from '../../src/firebase/landmarks';
 import { recordVisit } from '../../src/firebase/landmarks';
@@ -116,6 +116,8 @@ export default function TrackScreen() {
   const [showNameModal, setShowNameModal] = useState(false);
   const [routeName, setRouteName] = useState('');
   const [recovery, setRecovery] = useState<RecoveryData | null>(null);
+  // バックアップが読み込めない（救出もできない）状態。ここから再試行・破棄できないと記録開始もできなくなる
+  const [recoveryUnreadable, setRecoveryUnreadable] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [flushing, setFlushing] = useState(false);
   const miniMapRef = useRef<WebView>(null);
@@ -129,22 +131,34 @@ export default function TrackScreen() {
     return () => clearInterval(timer);
   }, [isTracking, startTime]);
 
+  const checkRecovery = () => loadRecovery().then(data => {
+    setRecoveryUnreadable(false);
+    if (data && data.points.length >= 2) {
+      setRecovery(data);
+      if (data.lostPoints) {
+        Alert.alert('バックアップを一部復元', `電源断などでバックアップの一部（約${data.lostPoints}ポイント）が読み込めませんでした。読み込めた分を復元しています。`);
+      }
+    }
+  }).catch(() => {
+    setRecoveryUnreadable(true);
+  });
+
   // 起動時: 電源断で失われた未保存データを確認
   useEffect(() => {
     if (isTracking) return; // 記録中は不要
-    loadRecovery().then(data => {
-      if (data && data.points.length >= 2) setRecovery(data);
-    }).catch(() => {
-      useTrackingStore.setState({ storageError: 'バックアップを読み込めません。端末内のデータは削除していません。' });
-    });
+    void checkRecovery();
     // 未送信キューがあれば自動再送
     (async () => {
       const count = await getPendingRouteCount();
+      if (isLegacyQueueUnreadable()) {
+        useTrackingStore.setState({ storageError: '以前の形式の未送信記録が読み込めません（端末内には残しています）。新しい記録の保存・送信は通常どおり行えます。' });
+      }
       if (count === 0) return;
       setPendingCount(count);
-      const { uploaded, remaining } = await flushPendingRoutes();
+      const { uploaded, remaining, unreadable } = await flushPendingRoutes();
       setPendingCount(remaining);
       if (uploaded > 0) Alert.alert('自動送信完了', `未送信だった ${uploaded} 件のルートを保存しました`);
+      if (unreadable > 0) useTrackingStore.setState({ storageError: `未送信記録のうち ${unreadable} 件が読み込めません（端末内には残しています）。` });
     })().catch(() => {
       useTrackingStore.setState({ storageError: '未送信記録の読み込み・送信に失敗しました。端末内のデータは保持しています。' });
     });
@@ -231,6 +245,22 @@ export default function TrackScreen() {
     }
   };
 
+  // 読み込めないバックアップの破棄（救出もできなかった場合の最終手段）
+  const handleDiscardUnreadable = () => {
+    Alert.alert('破棄確認', '読み込めないバックアップを削除して、新しく記録できる状態に戻しますか？\n（このバックアップの記録は失われます）', [
+      { text: 'キャンセル', style: 'cancel' },
+      { text: '破棄する', style: 'destructive', onPress: async () => {
+        try {
+          await clearRecovery();
+          setRecoveryUnreadable(false);
+          useTrackingStore.setState({ storageError: null });
+        } catch (e) {
+          Alert.alert('エラー', e instanceof Error ? e.message : String(e));
+        }
+      }},
+    ]);
+  };
+
   const handleDiscardRecovery = () => {
     Alert.alert('破棄確認', 'バックアップデータを削除しますか？', [
       { text: 'キャンセル', style: 'cancel' },
@@ -310,6 +340,22 @@ export default function TrackScreen() {
               <Text style={styles.recoverySaveBtnText}>保存</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.recoveryDiscardBtn} onPress={handleDiscardRecovery}>
+              <Text style={styles.recoveryDiscardBtnText}>破棄</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      {/* 読み込めないバックアップ（再試行・破棄） */}
+      {recoveryUnreadable && !recovery && !isTracking && (
+        <View style={styles.recoveryBanner}>
+          <Text style={styles.recoveryTitle}>⚠ 前回の記録のバックアップを読み込めません</Text>
+          <Text style={styles.recoveryDesc}>端末内のデータは削除していません。再試行しても読めない場合は、破棄すると新しく記録できます。</Text>
+          <View style={styles.recoveryButtons}>
+            <TouchableOpacity style={styles.recoverySaveBtn} onPress={() => { void checkRecovery(); }}>
+              <Text style={styles.recoverySaveBtnText}>再試行</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.recoveryDiscardBtn} onPress={handleDiscardUnreadable}>
               <Text style={styles.recoveryDiscardBtnText}>破棄</Text>
             </TouchableOpacity>
           </View>
