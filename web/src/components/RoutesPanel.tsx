@@ -15,6 +15,7 @@ interface Props {
   onSelect: (route: Route) => void;
   onDelete: (route: Route) => void;
   onShowAll: () => void;
+  onCreateRoute: () => void;
   onOpenSettings: () => void;
   onOpenCars: () => void;
   onOpenActivity: () => void;
@@ -46,7 +47,7 @@ function formatDuration(start: number, end: number) {
 
 export default function RoutesPanel({
   userId, routes, loading, selectedRoute, showAllRoutes,
-  onSelect, onDelete, onShowAll, onOpenSettings, onOpenCars, onOpenActivity, onOpenPrefs, onOpenGapScan, onOpenStats,
+  onSelect, onDelete, onShowAll, onCreateRoute, onOpenSettings, onOpenCars, onOpenActivity, onOpenPrefs, onOpenGapScan, onOpenStats,
   tags, onUpdateRoute, onTagsChange, activeCar, carWarning,
   cars, carFilter, dateFrom, dateTo, onCarFilter, onDateFrom, onDateTo,
 }: Props) {
@@ -195,13 +196,20 @@ export default function RoutesPanel({
         <button style={styles.iconBtn} onClick={onOpenSettings} title="設定">⚙️</button>
       </div>
 
-      {/* 全ルート表示 */}
-      <div style={{ padding: '8px 16px', borderBottom: '1px solid #e8eaed' }}>
+      {/* 全ルート表示 / 新規作成 */}
+      <div style={{ padding: '8px 16px', borderBottom: '1px solid #e8eaed', display: 'flex', gap: 8 }}>
         <button
-          style={{ ...styles.allRoutesBtn, ...(showAllRoutes ? styles.allRoutesBtnActive : {}) }}
+          style={{ ...styles.allRoutesBtn, ...(showAllRoutes ? styles.allRoutesBtnActive : {}), flex: 1, width: 'auto' }}
           onClick={onShowAll}
         >
           🌐 全ルートを地図に表示（{routes.length}件）
+        </button>
+        <button
+          style={{ ...styles.allRoutesBtn, width: 'auto', flexShrink: 0, whiteSpace: 'nowrap' }}
+          onClick={onCreateRoute}
+          title="ルートを一から作成: スタート地点をクリックし、➕延長で行き先をクリックして道なりに伸ばします"
+        >
+          ✏️ 作成
         </button>
       </div>
 

@@ -46,6 +46,8 @@ export default function MainPage({ user }: Props) {
   const [activeCar, setActiveCar]           = useState<Car | null>(null);
   const [carWarning, setCarWarning]         = useState(false);
   const [mapRightClickCb, setMapPickCallback] = useState<((lat: number, lng: number, placeId?: string) => void) | null>(null);
+  // ルート新規作成の開始要求（値が変わるたびに地図側が作成モードに入る）
+  const [createToken, setCreateToken] = useState(0);
   const [pinDragMode, setPinDragMode] = useState<{ id: string; originalLat: number; originalLng: number; onDragEnd: (lat: number, lng: number) => void } | null>(null);
   const mapViewRef = useRef<RouteMapViewHandle>(null);
 
@@ -113,6 +115,23 @@ export default function MainPage({ user }: Props) {
     }
   };
 
+  const startCreateRoute = () => {
+    setShowAllRoutes(false);
+    setSelectedRoute(null);
+    setTab('routes');
+    setCreateToken(t => t + 1);
+  };
+
+  // 地図で一から作成したルートが保存された: 一覧に加えて選択状態にする
+  const handleRouteCreated = (route: Route) => {
+    setRoutes(prev => [route, ...prev.filter(r => r.id !== route.id)].sort((a, b) => b.startTime - a.startTime));
+    setSelectedRoute(route);
+    setShowAllRoutes(false);
+    if (route.id && route.points.length > 0) {
+      putCachedPoints(route.id, routeFingerprint(route), route.points).catch(() => {});
+    }
+  };
+
   const handleFocusLandmark = (lm: Landmark) => {
     mapViewRef.current?.focusLandmark(lm.lat, lm.lng, lm.id!);
   };
@@ -172,6 +191,7 @@ export default function MainPage({ user }: Props) {
               onSelect={r => { setSelectedRoute(r); setShowAllRoutes(false); }}
               onDelete={handleDelete}
               onShowAll={() => { setShowAllRoutes(true); setSelectedRoute(null); }}
+              onCreateRoute={startCreateRoute}
               onOpenSettings={() => setSettingsOpen(true)}
               onOpenCars={() => setCarsOpen(true)}
               onOpenActivity={() => setActivityOpen(true)}
@@ -223,6 +243,8 @@ export default function MainPage({ user }: Props) {
           onMapRightClick={mapRightClickCb ?? undefined}
           pinDragMode={tab === 'landmarks' ? pinDragMode : null}
           onUpdateRoute={handleUpdateRoute}
+          createToken={createToken}
+          onRouteCreated={handleRouteCreated}
         />
       </div>
 
