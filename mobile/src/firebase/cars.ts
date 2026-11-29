@@ -1,10 +1,9 @@
 import {
   collection, addDoc, getDocs, getDocsFromServer, doc, deleteDoc, updateDoc, query, where
 } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { db, storage } from './config';
+import { db } from './config';
 import { Car, FuelLog, MaintenanceLog } from '../types';
-import { localUriToBlob, releaseBlob } from '../utils/localBlob';
+import { uploadLocalFileToStorage } from './storageUpload';
 
 // タグ作成（愛車と紐付けるため）
 export async function createCarTag(userId: string, name: string, color: string): Promise<string> {
@@ -44,15 +43,8 @@ export async function deleteCar(carId: string): Promise<void> {
 }
 
 export async function uploadCarPhoto(userId: string, carId: string, uri: string): Promise<{ url: string; storagePath: string }> {
-  const blob = await localUriToBlob(uri);
   const storagePath = `cars/${userId}/${carId}/photo_${Date.now()}.jpg`;
-  const storageRef = ref(storage, storagePath);
-  try {
-    await uploadBytes(storageRef, blob, { contentType: 'image/jpeg' });
-  } finally {
-    releaseBlob(blob);
-  }
-  const url = await getDownloadURL(storageRef);
+  const url = await uploadLocalFileToStorage(uri, storagePath);
   return { url, storagePath };
 }
 
