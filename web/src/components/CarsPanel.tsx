@@ -10,32 +10,12 @@ import {
 } from '../firebase/data';
 import type { Car, FuelLog, MaintenanceLog, MaintenanceType, Route, TagDef } from '../firebase/data';
 import { deleteField } from 'firebase/firestore';
+import { resizeImage } from '../utils/imageResize';
 
 const TAG_COLORS = ['#ef4444','#f97316','#f59e0b','#22c55e','#2563eb','#8b5cf6','#ec4899','#06b6d4'];
 
 // モジュールレベルで保持（コンポーネントのアンマウント/再マウントに影響されない）
 const _carPhotoBlobUrls: Record<string, string> = {};
-
-async function resizeImage(file: File, maxPx = 800, quality = 0.82): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      let { width, height } = img;
-      if (width > maxPx || height > maxPx) {
-        if (width > height) { height = Math.round(height * maxPx / width); width = maxPx; }
-        else { width = Math.round(width * maxPx / height); height = maxPx; }
-      }
-      const canvas = document.createElement('canvas');
-      canvas.width = width; canvas.height = height;
-      canvas.getContext('2d')!.drawImage(img, 0, 0, width, height);
-      canvas.toBlob(b => b ? resolve(b) : reject(new Error('canvas toBlob failed')), 'image/jpeg', quality);
-    };
-    img.onerror = reject;
-    img.src = url;
-  });
-}
 
 interface Props {
   open: boolean;

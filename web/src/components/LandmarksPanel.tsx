@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { getUserLandmarks, getVisits, deleteLandmark, updateLandmark, mergeLandmarks, deleteVisit, persistLandmarkPhoto, PHOTO_PERSIST_HELP } from '../firebase/data';
+import { getUserLandmarks, getVisits, deleteLandmark, updateLandmark, mergeLandmarks, deleteVisit, persistLandmarkPhoto, PHOTO_PERSIST_HELP, uploadLandmarkPhoto } from '../firebase/data';
+import { resizeImage } from '../utils/imageResize';
 import { categorizeByName, placeTypeToCategory, SPOT_CATEGORIES } from '../utils/spotCategory';
 import type { Landmark, LandmarkPhoto, Visit } from '../firebase/data';
 
@@ -109,6 +110,49 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
   // 期限切れ写真の自己修復: placeIdから写真を取り直してStorageへ永続保存し、表示を差し替える
   const healingRef = useRef<Set<string>>(new Set());
   const photoHelpShownRef = useRef(false); // 永続保存できない理由の案内はセッション中1回だけ
+
+  // 写真のドラッグ&ドロップ／ファイル選択による登録
+  const [photoDragOver, setPhotoDragOver] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const addPhotoFiles = async (files: FileList | File[]) => {
+    const target = selected;
+    if (!target?.id || uploadingPhoto) return;
+    const images = Array.from(files).filter(f => f.type.startsWith('image/'));
+    if (images.length === 0) {
+      alert('画像ファイルをドロップしてください。\n（Webページ上の画像は、いったんPCに保存してからドロップしてください）');
+      return;
+    }
+    setUploadingPhoto(true);
+    try {
+      const added: LandmarkPhoto[] = [];
+      for (let i = 0; i < images.length; i++) {
+        // 長辺1600pxのJPEGに縮小（ブラウザで読めない形式＝HEIC等はそのまま送る）
+        const blob = await resizeImage(images[i], 1600, 0.85).catch(() => null);
+        const file = blob ? new File([blob], `photo-${i}.jpg`, { type: 'image/jpeg' }) : images[i];
+        added.push(await uploadLandmarkPhoto(userId, target.id, file));
+      }
+      // ドロップした写真を先頭（表紙）に。期限切れで消える一時URL（storagePath空）はこの機会に外す
+      const photos = [...added, ...(target.photos || []).filter(p => p.storagePath)];
+      await updateLandmark(target.id, { photos });
+      setLandmarks(prev => prev.map(x => x.id === target.id ? { ...x, photos } : x));
+      setSelected(prev => (prev && prev.id === target.id) ? { ...prev, photos } : prev);
+    } catch (e) {
+      alert(`写真の登録に失敗しました: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  // 詳細表示中は、ドロップ位置が少しずれてもブラウザが画像を開いて画面を離れないようにする
+  const detailOpen = selected != null;
+  useEffect(() => {
+    if (!detailOpen) return;
+    const block = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); };
+    window.addEventListener('dragover', block);
+    window.addEventListener('drop', block);
+    return () => { window.removeEventListener('dragover', block); window.removeEventListener('drop', block); };
+  }, [detailOpen]);
   const applyPersistedPhoto = (lm: Landmark, photo: LandmarkPhoto) => {
     // 表示に失敗した先頭（一時URL）を置き換え、永続保存済みの写真（カメラで撮った写真など）は残す
     const photos = [photo, ...(lm.photos || []).slice(1).filter(p => p.storagePath)];
@@ -694,7 +738,13 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
         )}
 
         <div style={{ flex: 1, overflowY: 'auto' }}>
-          <div style={{ position: 'relative' }}>
+          <div
+            style={{ position: 'relative' }}
+            onDragEnter={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setPhotoDragOver(true); } }}
+            onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
+            onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPhotoDragOver(false); }}
+            onDrop={e => { e.preventDefault(); setPhotoDragOver(false); void addPhotoFiles(e.dataTransfer.files); }}
+          >
             {selected.photos.length > 0 ? (
               <HealableImg lm={selected} heal={healPhoto}
                 style={{ width: '100%', height: 160, objectFit: 'cover', display: 'block' }} />
@@ -706,6 +756,24 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
             )}
             {selected.photos.length === 0 && (
               <span style={{ position: 'absolute', bottom: 6, right: 8, background: 'rgba(0,0,0,0.5)', color: '#fff', fontSize: 10, padding: '2px 6px', borderRadius: 4 }}>Street View</span>
+            )}
+            {/* 写真の追加（クリックでファイル選択。画像をここへドラッグ&ドロップでも登録できる） */}
+            <button
+              onClick={() => photoInputRef.current?.click()}
+              disabled={uploadingPhoto}
+              title="写真を追加（画像をこの写真の上にドラッグ&ドロップしても登録できます）"
+              style={{ position: 'absolute', bottom: 6, left: 8, background: 'rgba(0,0,0,0.55)', color: '#fff', border: 'none', borderRadius: 6, fontSize: 11, fontWeight: 600, padding: '4px 8px', cursor: 'pointer' }}
+            >
+              📷 写真を追加
+            </button>
+            <input
+              ref={photoInputRef} type="file" accept="image/*" multiple style={{ display: 'none' }}
+              onChange={e => { if (e.target.files) void addPhotoFiles(e.target.files); e.target.value = ''; }}
+            />
+            {(photoDragOver || uploadingPhoto) && (
+              <div style={{ position: 'absolute', inset: 0, background: 'rgba(37,99,235,0.78)', border: '2px dashed #fff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 14, fontWeight: 700, pointerEvents: 'none' }}>
+                {uploadingPhoto ? '⏳ 写真を登録中…' : '📷 ここにドロップして写真を登録'}
+              </div>
             )}
           </div>
 
