@@ -4,6 +4,7 @@ import {
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from './config';
 import { Car, FuelLog, MaintenanceLog } from '../types';
+import { localUriToBlob, releaseBlob } from '../utils/localBlob';
 
 // タグ作成（愛車と紐付けるため）
 export async function createCarTag(userId: string, name: string, color: string): Promise<string> {
@@ -43,11 +44,14 @@ export async function deleteCar(carId: string): Promise<void> {
 }
 
 export async function uploadCarPhoto(userId: string, carId: string, uri: string): Promise<{ url: string; storagePath: string }> {
-  const response = await fetch(uri);
-  const blob = await response.blob();
+  const blob = await localUriToBlob(uri);
   const storagePath = `cars/${userId}/${carId}/photo_${Date.now()}.jpg`;
   const storageRef = ref(storage, storagePath);
-  await uploadBytes(storageRef, blob);
+  try {
+    await uploadBytes(storageRef, blob, { contentType: 'image/jpeg' });
+  } finally {
+    releaseBlob(blob);
+  }
   const url = await getDownloadURL(storageRef);
   return { url, storagePath };
 }
