@@ -1,7 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { GoogleMap, Polyline, Marker, InfoWindow } from '@react-google-maps/api';
-import { getUserLandmarks, saveLandmark, updateRoutePoints, restoreRoutePoints, addFuelLog, getUserCars } from '../firebase/data';
-import type { Route, Landmark, TagDef, TrackPoint, Car } from '../firebase/data';
+import { getUserLandmarks, saveLandmark, updateRoutePoints, restoreRoutePoints, addFuelLog, getUserCars, saveRouteChunked } from '../firebase/data';
+import type { Route, Landmark, TagDef, TrackPoint, Car, TrackingMode } from '../firebase/data';
 import type { MapSettings } from './SettingsPanel';
 import { detectStops, matchStopsToLandmarks } from '../utils/visitDetection';
 import type { StopCluster } from '../utils/visitDetection';
@@ -72,6 +72,31 @@ function calcSpeedsForSegment(seg: TrackPoint[]): TrackPoint[] {
 }
 
 
+// 一から作成するルートの区間速度（km/h）。実測がないので推定する。
+// 車: OSRMの所要時間から（高速コリドー経由などで所要時間が無ければ高速道路相当）。
+// 徒歩・自転車: OSRMの所要時間は車基準になり得るため一般的な移動速度を使う。
+function draftSpeedKmh(mode: TrackingMode | undefined, distKm: number, osrmDurationSec: number | null): number {
+  if (mode === 'walk') return 4.5;
+  if (mode === 'bicycle') return 15;
+  if (osrmDurationSec && osrmDurationSec > 0 && distKm > 0) {
+    return Math.min(120, Math.max(15, distKm / (osrmDurationSec / 3600)));
+  }
+  return 80;
+}
+
+// <input type="datetime-local"> 用のローカル時刻文字列
+function toLocalInputValue(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const CREATE_MODES: { key: TrackingMode; label: string }[] = [
+  { key: 'car', label: '🚗 車' },
+  { key: 'bicycle', label: '🚲 自転車' },
+  { key: 'walk', label: '🚶 徒歩' },
+];
+
 export type MapTypeId = 'roadmap' | 'hybrid' | 'terrain';
 export type ColorMode = 'solid' | 'speed';
 export type TileKey = MapTypeId;
@@ -111,10 +136,24 @@ interface Props {
   pinDragMode?: { id: string; originalLat: number; originalLng: number; onDragEnd: (lat: number, lng: number) => void } | null;
   onUpdateRoute?: (route: Route) => void;
   cars?: Car[];
+  // ルート新規作成: 値が変わるたびに作成モード（スタート地点の指定）に入る
+  createToken?: number;
+  onRouteCreated?: (route: Route) => void;
 }
 
 const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
-  function RouteMapView({ route, allRoutes, userId, mapSettings, onMapSettings, onMapRightClick, pinDragMode, onUpdateRoute, cars = [] }, ref) {
+  function RouteMapView({ route: routeProp, allRoutes, userId, mapSettings, onMapSettings, onMapRightClick, pinDragMode, onUpdateRoute, cars = [], createToken = 0, onRouteCreated }, ref) {
+    // 一から作成中のルート（未保存の下書き）。存在する間は地図・編集UIの対象になり、
+    // 既存ルートの編集と同じツール（➕延長・✂️区間修正・↺）でそのまま形を作れる
+    const [draft, setDraft] = useState<Route | null>(null);
+    const draftRef = useRef<Route | null>(null);
+    const setDraftBoth = (d: Route | null) => { draftRef.current = d; setDraft(d); };
+    // スタート地点のクリック待ち（名前・移動手段・出発日時はこの間に指定）
+    const [createPick, setCreatePick] = useState(false);
+    const [createForm, setCreateForm] = useState<{ name: string; mode: TrackingMode; startAt: string }>(
+      () => ({ name: '', mode: 'car', startAt: toLocalInputValue(Date.now()) })
+    );
+    const route = draft ?? routeProp;
     const [landmarks, setLandmarks]   = useState<Landmark[]>([]);
     const [playback, setPlayback]     = useState(false);
     const [playIndex, setPlayIndex]   = useState(0);
@@ -216,6 +255,29 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
 
     // carsが親から渡されたら同期
     useEffect(() => { if (cars.length > 0) setLoadedCars(cars); }, [cars]);
+
+    // 🆕 作成開始: スタート地点のクリック待ちに入る
+    useEffect(() => {
+      if (!createToken) return;
+      if (draftRef.current && editPointsRef.current.length > 1
+        && !confirm('作成中のルート（未保存）を破棄して、新しく作り直しますか？')) return;
+      cancelEditMode();
+      setPlayback(false); setVisitMode(false);
+      setCreateForm(f => ({ ...f, name: '', startAt: toLocalInputValue(Date.now()) }));
+      setCreatePick(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [createToken]);
+
+    // 一覧で別ルートを選んだ／全ルート表示にした → 作成中の下書きは破棄
+    // （既存ルートの編集中に別ルートへ切り替えた時と同じ扱い）
+    // 下書きだけ消すと編集状態（灰色線・延長モード）が全ルート表示に残るので、編集ごと閉じる
+    useEffect(() => {
+      if (routeProp || isAllMode) {
+        if (draftRef.current) cancelEditMode();
+        setCreatePick(false);
+      }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [routeProp?.id, isAllMode]);
 
     // stale closure 防止用 ref の同期
     useEffect(() => { editPointsRef.current = editPoints; }, [editPoints]);
@@ -448,6 +510,31 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
       setExtendMode(false); setExtendFrom('auto');
       setUnresolvedGaps([]);
       prevEditPointsRef.current = [];
+      setDraftBoth(null); // 作成中の下書きも破棄
+    };
+
+    // 🆕 作成: クリック地点をスタート（1点だけのルート）にして編集モードへ。
+    // 以降は既存の➕延長で行き先をクリックして道なりに伸ばしていく
+    const startDraftAt = (lat: number, lng: number) => {
+      const t0 = new Date(createForm.startAt).getTime();
+      const startTime = Number.isFinite(t0) ? t0 : Date.now();
+      const name = createForm.name.trim()
+        || `手動作成 ${new Date(startTime).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+      const start: TrackPoint = { lat, lng, timestamp: startTime, speed: 0 };
+      setDraftBoth({
+        userId, name, tags: [],
+        startTime, endTime: startTime, totalDistance: 0, avgSpeed: 0, maxSpeed: 0,
+        points: [start], source: 'imported', mode: createForm.mode, createdAt: Date.now(),
+      });
+      setCreatePick(false);
+      setEditPoints([start]);
+      editPointsRef.current = [start];
+      setEditMode(true);
+      setHasUndo(false); prevEditPointsRef.current = [];
+      setSectionMode(false); setSectionStart(null); setSectionVias([]); setSectionCandidates(null);
+      setUnresolvedGaps([]);
+      setExtendFrom('tail');
+      setExtendMode(true);
     };
 
     // 2点間の方位角（度、北=0時計回り）
@@ -554,7 +641,9 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
     // タイムスタンプは実測がないため、ルートの平均移動速度（15〜120km/hにクランプ）で外挿する。
     const extendRoute = async (target: { lat: number; lng: number }) => {
       const pts = editPointsRef.current;
-      if (pts.length < 2 || savingEditRef.current) return;
+      // 作成中の下書きはスタート1点から伸ばせる
+      const isDraft = draftRef.current != null;
+      if (pts.length < (isDraft ? 1 : 2) || savingEditRef.current) return;
       setSavingEdit(true);
       try {
         const profile = routeModeRef.current === 'walk' ? 'foot'
@@ -567,10 +656,14 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
         const to = isTail ? target : head;
         const url = `https://router.project-osrm.org/route/v1/${profile}/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
         let coords: [number, number][] | null = null;
+        let osrmDurationSec: number | null = null;
         try {
           const res = await fetch(url);
           const j = await res.json();
-          if (j.code === 'Ok' && j.routes?.length) coords = j.routes[0].geometry.coordinates;
+          if (j.code === 'Ok' && j.routes?.length) {
+            coords = j.routes[0].geometry.coordinates;
+            if (typeof j.routes[0].duration === 'number') osrmDurationSec = j.routes[0].duration;
+          }
         } catch { /* コリドーへ */ }
         if (!coords && profile === 'driving') coords = await corridorRoute(from, to).catch(() => null);
         if (!coords || coords.length < 2) { alert('道路経路を取得できませんでした'); return; }
@@ -578,11 +671,19 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
         const dists: number[] = [];
         let total = 0;
         for (let k = 1; k < path.length; k++) { const d = haversineKm(path[k - 1], path[k]); dists.push(d); total += d; }
-        // 平均移動速度で時刻を外挿
-        let routeDist = 0;
-        for (let i = 1; i < pts.length; i++) routeDist += haversineKm(pts[i - 1], pts[i]);
-        const durH = Math.max(1 / 3600, (tail.timestamp - head.timestamp) / 3600000);
-        const v = Math.min(120, Math.max(15, routeDist / durH));
+        // 作成中の下書きが途中で破棄された（✕/別ルート選択）なら結果は捨てる
+        if (isDraft && !draftRef.current) return;
+        let v: number;
+        if (isDraft) {
+          // 一から作成: 実測がないので区間ごとに推定速度で時刻を割り当てる
+          v = draftSpeedKmh(routeModeRef.current as TrackingMode | undefined, total, osrmDurationSec);
+        } else {
+          // 平均移動速度で時刻を外挿
+          let routeDist = 0;
+          for (let i = 1; i < pts.length; i++) routeDist += haversineKm(pts[i - 1], pts[i]);
+          const durH = Math.max(1 / 3600, (tail.timestamp - head.timestamp) / 3600000);
+          v = Math.min(120, Math.max(15, routeDist / durH));
+        }
         saveUndo(editPointsRef.current);
         if (isTail) {
           let t = tail.timestamp;
@@ -601,12 +702,14 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
           }
           setEditPoints(filterSpeedOutliers(calcSpeedsForSegment([...seg, ...pts])));
         }
-        alert(`ルート${isTail ? '末尾' : '先頭'}に約${total.toFixed(1)}kmを道なりに追記しました。\n形を確認して「保存」してください（↺元に戻すで取消可）。`);
+        // 作成中は続けて次の地点をクリックしていくので、毎回のダイアログは出さない
+        if (!isDraft) alert(`ルート${isTail ? '末尾' : '先頭'}に約${total.toFixed(1)}kmを道なりに追記しました。\n形を確認して「保存」してください（↺元に戻すで取消可）。`);
       } catch (e) {
         alert(`延長失敗: ${e instanceof Error ? e.message : String(e)}`);
       } finally {
         setSavingEdit(false);
-        setExtendMode(false);
+        // 作成中は延長モードを維持（クリックするたびに道なりに伸びていく）
+        setExtendMode(isDraft && draftRef.current != null);
       }
     };
 
@@ -761,6 +864,38 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
       }
     };
 
+    // 🆕 作成中の下書きを新しいルートとして保存
+    const saveDraftRoute = async () => {
+      const d = draftRef.current;
+      if (!d || editPoints.length < 2 || savingEditRef.current) return;
+      setSavingEdit(true);
+      try {
+        const fixed = filterSpeedOutliers(calcSpeedsForSegment(editPoints));
+        const speeds = fixed.map(p => p.speed).filter(s => s > 0 && s <= MAX_REALISTIC_KMH);
+        let totalDist = 0;
+        for (let i = 1; i < fixed.length; i++) totalDist += haversineKm(fixed[i-1], fixed[i]);
+        const newRoute: Omit<Route, 'id'> = {
+          userId: d.userId, name: d.name, tags: d.tags, source: d.source,
+          ...(d.mode ? { mode: d.mode } : {}),
+          points: fixed,
+          startTime: fixed[0].timestamp,
+          endTime: fixed[fixed.length - 1].timestamp,
+          totalDistance: totalDist,
+          avgSpeed: speeds.length > 0 ? speeds.reduce((a, b) => a + b) / speeds.length : 0,
+          maxSpeed: speeds.reduce((m, s) => s > m ? s : m, 0),
+          createdAt: Date.now(),
+        };
+        const id = await saveRouteChunked(newRoute);
+        // 下書きを閉じてから親へ通知（親が新ルートを選択 → 通常表示に切り替わる）
+        cancelEditMode();
+        onRouteCreated?.({ ...newRoute, id, pointCount: fixed.length });
+      } catch (e) {
+        alert(`保存に失敗しました: ${e instanceof Error ? e.message : String(e)}`);
+      } finally {
+        setSavingEdit(false);
+      }
+    };
+
     const onLoad = useCallback((map: google.maps.Map) => {
       mapRef.current = map;
       setMapObj(map); // DensityOverlay等にリアクティブに渡すため
@@ -793,6 +928,13 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
       [editPoints]
     );
     const curPt = playback && route ? route.points[playIndex] : null;
+    // 作成中ルートの距離（ツールバー表示用）
+    const draftDistKm = useMemo(() => {
+      if (!draft) return 0;
+      let d = 0;
+      for (let i = 1; i < editPoints.length; i++) d += haversineKm(editPoints[i - 1], editPoints[i]);
+      return d;
+    }, [draft, editPoints]);
 
     // 編集モード: マップクリックで最近傍点を検出・選択（Markerを使わず軽量）
 
@@ -817,6 +959,11 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
             📍 立ち寄ったスポット（施設・店舗）をクリック — 最寄りルート地点の通過時刻で記録します
           </div>
         )}
+        {createPick && !draft && !isAllMode && !onMapRightClick && (
+          <div style={{ position: 'absolute', top: 56, left: '50%', transform: 'translateX(-50%)', zIndex: 1000, background: 'rgba(22,163,74,0.95)', color: '#fff', padding: '8px 20px', borderRadius: 24, fontSize: 13, fontWeight: 600, boxShadow: '0 2px 8px rgba(0,0,0,0.2)', pointerEvents: 'none', whiteSpace: 'nowrap' }}>
+            🟢 スタート地点を地図上でクリック — そこから➕延長で道なりにルートを作れます
+          </div>
+        )}
         {pinDragMode && (
           <div style={{ position: 'absolute', top: 56, left: '50%', transform: 'translateX(-50%)', zIndex: 1000, background: 'rgba(239,68,68,0.95)', color: '#fff', padding: '8px 20px', borderRadius: 24, fontSize: 13, fontWeight: 600, boxShadow: '0 2px 8px rgba(0,0,0,0.2)', pointerEvents: 'none', whiteSpace: 'nowrap' }}>
             ✥ 赤いピンをドラッグして新しい位置に移動
@@ -837,8 +984,15 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
               onMapRightClick(lat, lng, placeId);
               return;
             }
+            // 🆕 作成: クリック地点をスタートにして作成（編集）を始める
+            if (createPick && !draft && !isAllMode) {
+              if ((e as google.maps.IconMouseEvent).placeId) e.stop(); // Google既定のPOI情報ウィンドウを抑止
+              startDraftAt(lat, lng);
+              return;
+            }
             // ➕延長: 任意地点までルートを道なりに追記
             if (editMode && extendMode && !savingEdit) {
+              if ((e as google.maps.IconMouseEvent).placeId) e.stop(); // 施設アイコン上のクリックでも情報ウィンドウを出さない
               void extendRoute({ lat, lng });
               return;
             }
@@ -1002,21 +1156,23 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
             />
           )}
 
-          {/* 延長モード: 先頭🟢/末尾🔴マーカー（伸ばす端の目印。選択中の端は大きく表示） */}
-          {editMode && extendMode && editPoints.length > 1 && (
+          {/* 延長モード（作成中は常時）: 先頭🟢/末尾🔴マーカー（伸ばす端の目印。選択中の端は大きく表示） */}
+          {editMode && (extendMode || draft) && editPoints.length > 0 && (
             <>
               <Marker
                 position={{ lat: editPoints[0].lat, lng: editPoints[0].lng }}
-                icon={{ path: google.maps.SymbolPath.CIRCLE, scale: extendFrom === 'head' ? 11 : 7, fillColor: '#22c55e', fillOpacity: 1, strokeColor: '#fff', strokeWeight: extendFrom === 'head' ? 3 : 2 }}
-                title="🟢 先頭（記録開始）"
+                icon={{ path: google.maps.SymbolPath.CIRCLE, scale: extendMode && extendFrom === 'head' ? 11 : 7, fillColor: '#22c55e', fillOpacity: 1, strokeColor: '#fff', strokeWeight: extendMode && extendFrom === 'head' ? 3 : 2 }}
+                title={draft ? '🟢 スタート' : '🟢 先頭（記録開始）'}
                 zIndex={40}
               />
-              <Marker
-                position={{ lat: editPoints[editPoints.length - 1].lat, lng: editPoints[editPoints.length - 1].lng }}
-                icon={{ path: google.maps.SymbolPath.CIRCLE, scale: extendFrom === 'tail' ? 11 : 7, fillColor: '#ef4444', fillOpacity: 1, strokeColor: '#fff', strokeWeight: extendFrom === 'tail' ? 3 : 2 }}
-                title="🔴 末尾（記録終了）"
-                zIndex={40}
-              />
+              {editPoints.length > 1 && (
+                <Marker
+                  position={{ lat: editPoints[editPoints.length - 1].lat, lng: editPoints[editPoints.length - 1].lng }}
+                  icon={{ path: google.maps.SymbolPath.CIRCLE, scale: extendMode && extendFrom === 'tail' ? 11 : 7, fillColor: '#ef4444', fillOpacity: 1, strokeColor: '#fff', strokeWeight: extendMode && extendFrom === 'tail' ? 3 : 2 }}
+                  title={draft ? '🔴 現在のゴール' : '🔴 末尾（記録終了）'}
+                  zIndex={40}
+                />
+              )}
             </>
           )}
 
@@ -1245,12 +1401,17 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
           <div style={{ position:'absolute', top:10, left:'50%', transform:'translateX(-50%)', zIndex:1001, background: sectionMode ? 'rgba(245,158,11,0.95)' : 'rgba(37,99,235,0.95)', color:'#fff', padding:'8px 20px', borderRadius:24, fontSize:13, fontWeight:600, boxShadow:'0 2px 8px rgba(0,0,0,0.2)', whiteSpace:'nowrap' }}>
             {savingEdit ? '🔄 ルート計算中...'
             : sectionCandidates ? `🎨 経路候補が${sectionCandidates.routes.length}本あります — 実際に走った色の線をクリック`
+            : extendMode && draft ? (
+                extendFrom === 'head' ? '➕ 次の地点をクリック — 🟢スタートの手前に道なりに追加します（続けてクリックできます）'
+                : extendFrom === 'tail' ? '➕ 次の地点をクリック — 🔴ゴールから道なりに伸ばします（続けてクリックできます）'
+                : '➕ 次の地点をクリック — 🟢/🔴の近い方から道なりに伸ばします（続けてクリックできます）')
             : extendMode ? (
                 extendFrom === 'head' ? '➕ 到達地点を地図上でクリック — 🟢先頭（記録開始側）から道なりに追記します'
                 : extendFrom === 'tail' ? '➕ 到達地点を地図上でクリック — 🔴末尾（記録終了側）から道なりに追記します'
                 : '➕ 到達地点を地図上でクリック — 先頭/末尾の近い方から追記（下のボタンで端を指定できます）')
             : sectionMode && sectionStart == null ? '✂️ おかしい区間の【始点】をルート上でクリック'
             : sectionMode ? `✂️ 実際に通った道を地図上でクリック（任意・${sectionVias.length}か所）→ 最後に【終点】をルート上でクリック`
+            : draft ? '🆕 新規ルート — ➕延長で行き先をクリックすると道なりに伸びます'
             : '✏️ 編集モード — ✂️区間修正で形を直せます'}
             {sectionCandidates && (
               <button onClick={() => setSectionCandidates(null)} style={{ marginLeft: 10, background: 'rgba(255,255,255,0.25)', border: 'none', borderRadius: 12, color: '#fff', padding: '2px 10px', fontSize: 12, cursor: 'pointer' }}>やめる</button>
@@ -1310,8 +1471,17 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
         {!isAllMode && route && editMode && (
           <div style={ui.panel}>
             <div style={ui.routeInfo}>
-              <span style={{ color:'#ef4444', fontWeight:700, fontSize:14 }}>✏️ ルート編集</span>
-              <span style={{ color:'#6b7280', fontSize:12 }}>{editPoints.length}pt</span>
+              {draft ? (
+                <>
+                  <span style={{ color:'#16a34a', fontWeight:700, fontSize:14, maxWidth:180, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }} title={draft.name}>🆕 {draft.name}</span>
+                  <span style={{ color:'#6b7280', fontSize:12 }}>{draftDistKm.toFixed(1)}km | {editPoints.length}pt</span>
+                </>
+              ) : (
+                <>
+                  <span style={{ color:'#ef4444', fontWeight:700, fontSize:14 }}>✏️ ルート編集</span>
+                  <span style={{ color:'#6b7280', fontSize:12 }}>{editPoints.length}pt</span>
+                </>
+              )}
             </div>
             <div style={{ display:'flex', gap:6, alignItems:'center' }}>
               {/* 修復ツール（ラベル付き・主要3つ） */}
@@ -1334,7 +1504,7 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
                   : '✂️ 区間修正'}
               </button>
               <button
-                onClick={() => { const next = !extendMode; setExtendMode(next); if (next) setExtendFrom('auto'); setSectionMode(false); setSectionStart(null); setSectionVias([]); }}
+                onClick={() => { const next = !extendMode; setExtendMode(next); if (next) setExtendFrom(draft ? 'tail' : 'auto'); setSectionMode(false); setSectionStart(null); setSectionVias([]); }}
                 disabled={savingEdit}
                 style={{ ...ui.toolBtn, background: extendMode ? '#6d28d9' : '#8b5cf6' }}
                 title="延長: 記録し忘れた先頭/末尾の欠けを補完。地図上の任意地点をクリックすると、ルートの端からそこまで道なりに追記します（伸ばす端は下のボタンで指定可、既定はクリック地点に近い方）"
@@ -1373,11 +1543,60 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
 
               {/* 確定操作 */}
               <span style={{ width:1, height:24, background:'#e8eaed', margin:'0 2px' }} />
-              <button onClick={saveEditedRoute} disabled={savingEdit || editPoints.length < 2}
-                style={{ ...ui.toolBtn, background:'#2563eb', padding:'7px 16px' }}>
+              <button onClick={draft ? saveDraftRoute : saveEditedRoute} disabled={savingEdit || editPoints.length < 2}
+                style={{ ...ui.toolBtn, background:'#2563eb', padding:'7px 16px' }}
+                title={draft ? '新しいルートとして保存' : undefined}>
                 {savingEdit ? '保存中...' : '💾 保存'}
               </button>
-              <button onClick={cancelEditMode} style={ui.iconBtn} title="編集をやめる（変更を破棄）">✕</button>
+              <button
+                onClick={() => {
+                  if (draft && editPoints.length > 1 && !confirm('作成中のルート（未保存）を破棄しますか？')) return;
+                  cancelEditMode();
+                }}
+                style={ui.iconBtn}
+                title={draft ? '作成をやめる（破棄）' : '編集をやめる（変更を破棄）'}
+              >✕</button>
+            </div>
+          </div>
+        )}
+
+        {/* 🆕 作成: スタート地点クリック待ち（名前・移動手段・出発日時を指定） */}
+        {createPick && !draft && !isAllMode && (
+          <div style={ui.panel}>
+            <div style={ui.routeInfo}>
+              <span style={{ color:'#16a34a', fontWeight:700, fontSize:14, whiteSpace:'nowrap' }}>🆕 ルート作成</span>
+              <span style={{ color:'#6b7280', fontSize:12, whiteSpace:'nowrap' }}>地図でスタート地点をクリック</span>
+            </div>
+            <div style={{ display:'flex', gap:8, alignItems:'center' }}>
+              <input
+                value={createForm.name}
+                onChange={e => setCreateForm(f => ({ ...f, name: e.target.value }))}
+                placeholder="ルート名（任意）"
+                style={{ ...ui.select, width: 150 }}
+              />
+              <div style={{ display:'flex', gap:2, background:'#f0fdf4', border:'1.5px solid #bbf7d0', borderRadius:6, padding:2 }}>
+                {CREATE_MODES.map(m => (
+                  <button
+                    key={m.key}
+                    onClick={() => setCreateForm(f => ({ ...f, mode: m.key }))}
+                    style={{ padding:'4px 8px', fontSize:11.5, fontWeight:600, border:'none', borderRadius:4, cursor:'pointer', whiteSpace:'nowrap',
+                      background: createForm.mode === m.key ? '#16a34a' : 'transparent',
+                      color: createForm.mode === m.key ? '#fff' : '#15803d' }}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+              <label style={{ display:'flex', alignItems:'center', gap:4, color:'#6b7280', fontSize:12, whiteSpace:'nowrap' }}>
+                出発
+                <input
+                  type="datetime-local"
+                  value={createForm.startAt}
+                  onChange={e => setCreateForm(f => ({ ...f, startAt: e.target.value }))}
+                  style={ui.select}
+                />
+              </label>
+              <button onClick={() => setCreatePick(false)} style={ui.iconBtn} title="作成をやめる">✕</button>
             </div>
           </div>
         )}
