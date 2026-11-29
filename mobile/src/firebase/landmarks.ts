@@ -5,6 +5,7 @@ import {
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from './config';
 import { Landmark, Visit } from '../../src/types';
+import { localUriToBlob, releaseBlob } from '../utils/localBlob';
 
 // ランドマーク保存
 export async function saveLandmark(landmark: Omit<Landmark, 'id'>): Promise<string> {
@@ -72,12 +73,15 @@ export async function uploadLandmarkPhoto(
   landmarkId: string,
   localUri: string
 ): Promise<{ url: string; storagePath: string }> {
-  const response = await fetch(localUri);
-  const blob = await response.blob();
+  const blob = await localUriToBlob(localUri);
   const filename = `${Date.now()}.jpg`;
   const storagePath = `landmarks/${userId}/${landmarkId}/${filename}`;
   const storageRef = ref(storage, storagePath);
-  await uploadBytes(storageRef, blob);
+  try {
+    await uploadBytes(storageRef, blob, { contentType: 'image/jpeg' });
+  } finally {
+    releaseBlob(blob);
+  }
   const url = await getDownloadURL(storageRef);
   return { url, storagePath };
 }
