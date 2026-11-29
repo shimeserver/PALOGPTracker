@@ -5,6 +5,7 @@ import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'r
 import WebView from 'react-native-webview';
 import * as Location from 'expo-location';
 import { useTrackingStore } from '../../src/store/trackingStore';
+import { useExternalGpsStore, isExternalGpsLive } from '../../src/store/externalGpsStore';
 import { useAuthStore } from '../../src/store/authStore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getUserLandmarks } from '../../src/firebase/landmarks';
@@ -159,6 +160,10 @@ document.addEventListener('message',function(e){
 export default function MapScreen() {
   const webviewRef = useRef<WebView>(null);
   const { isTracking, currentPoints } = useTrackingStore();
+  // RaceBox登録時のみ、記録中バッジに使用中のGPS（📡RaceBox / 📱スマホ）を出す
+  // （真偽値のセレクタで購読し、受信中の4Hz更新で地図画面を再描画しない）
+  const extGpsOn = useExternalGpsStore(g => !!g.deviceId && g.enabled);
+  const extGpsLive = useExternalGpsStore(g => isExternalGpsLive(g));
   const { user } = useAuthStore();
   const [landmarks, setLandmarks] = useState<Landmark[]>([]);
   const [currentLocation, setCurrentLocation] = useState<{ lat: number; lng: number } | null>(null);
@@ -433,6 +438,7 @@ export default function MapScreen() {
         <View style={styles.recordingBadge}>
           <View style={styles.recordingDot} />
           <Text style={styles.recordingText}>記録中 {currentPoints.length}pt</Text>
+          {extGpsOn && <Text style={styles.recordingText}>{extGpsLive ? ' · 📡' : ' · 📱'}</Text>}
         </View>
       )}
     </View>

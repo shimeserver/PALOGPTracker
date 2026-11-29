@@ -69,19 +69,33 @@ document.addEventListener('message',function(e){try{var m=JSON.parse(e.data);if(
 </body>
 </html>`;
 
-// 現在どちらのGPSで記録しているかの表示（外部GPS登録時のみ）
+// 現在どちらのGPSで記録しているかの表示（外部GPS登録時のみ）。
+// 記録中に見つからない／切れたままのときはタップで探し直せる
 function GpsSourceBadge() {
   const s = useExternalGpsStore();
+  const isTracking = useTrackingStore(t => t.isTracking);
   if (!s.deviceId || !s.enabled) return null;
   const live = isExternalGpsLive(s);
   const fix = s.lastFix;
+  const canRetry = isTracking && (s.status === 'off' || s.status === 'error' || s.status === 'notFound');
   const text = live && fix
     ? `📡 ${s.deviceName ?? 'RaceBox'} · ${fix.satellites}衛星 · ±${fix.hAcc.toFixed(1)}m · ${s.measuredHz}Hz`
     : s.status === 'connected'
       ? '📱 スマホGPS（RaceBox 測位待ち）'
       : s.status === 'connecting' || s.status === 'reconnecting'
-        ? '📱 スマホGPS（RaceBox 接続中…）'
-        : '📱 スマホGPS（RaceBox 未接続）';
+        ? '📱 スマホGPS（RaceBox 検索・接続中…）'
+        : !isTracking
+          ? `📡 ${s.deviceName ?? 'RaceBox'}：記録開始時に自動で接続します`
+          : s.status === 'notFound'
+            ? '📱 スマホGPS（RaceBox 見つかりません）'
+            : '📱 スマホGPS（RaceBox 未接続）';
+  if (canRetry) {
+    return (
+      <TouchableOpacity onPress={() => { void s.connect(); }}>
+        <Text style={styles.gpsSource} numberOfLines={1}>{text}  <Text style={styles.gpsRetry}>再検索</Text></Text>
+      </TouchableOpacity>
+    );
+  }
   return <Text style={[styles.gpsSource, live && styles.gpsSourceLive]} numberOfLines={1}>{text}</Text>;
 }
 
@@ -514,6 +528,7 @@ const styles = StyleSheet.create({
   points: { color: '#9ca3af', textAlign: 'center', marginBottom: 8, fontSize: 14 },
   gpsSource: { color: '#9ca3af', textAlign: 'center', marginTop: -4, marginBottom: 8, fontSize: 12 },
   gpsSourceLive: { color: '#16a34a', fontWeight: '600' },
+  gpsRetry: { color: '#2563eb', fontWeight: '700' },
   miniMapContainer: { borderRadius: 14, overflow: 'hidden', height: 200, marginBottom: 16, borderWidth: 1, borderColor: '#e5e7eb' },
   miniMap: { flex: 1 },
   miniMapOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(244,246,249,0.7)', justifyContent: 'center', alignItems: 'center' },
