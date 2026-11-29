@@ -2,10 +2,9 @@ import {
   collection, addDoc, getDocs, doc, updateDoc,
   query, where, Timestamp, increment, setDoc
 } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { db, storage } from './config';
+import { db } from './config';
 import { Landmark, Visit } from '../../src/types';
-import { localUriToBlob, releaseBlob } from '../utils/localBlob';
+import { uploadLocalFileToStorage } from './storageUpload';
 
 // ランドマーク保存
 export async function saveLandmark(landmark: Omit<Landmark, 'id'>): Promise<string> {
@@ -73,16 +72,9 @@ export async function uploadLandmarkPhoto(
   landmarkId: string,
   localUri: string
 ): Promise<{ url: string; storagePath: string }> {
-  const blob = await localUriToBlob(localUri);
   const filename = `${Date.now()}.jpg`;
   const storagePath = `landmarks/${userId}/${landmarkId}/${filename}`;
-  const storageRef = ref(storage, storagePath);
-  try {
-    await uploadBytes(storageRef, blob, { contentType: 'image/jpeg' });
-  } finally {
-    releaseBlob(blob);
-  }
-  const url = await getDownloadURL(storageRef);
+  const url = await uploadLocalFileToStorage(localUri, storagePath);
   return { url, storagePath };
 }
 
