@@ -294,6 +294,7 @@ export default function MainPage({ user }: Props) {
               onOverlay={setSegmentOverlay}
               onShowRoute={showRouteOnMap}
               onOpenRoute={r => { showRouteOnMap(r); handleTabChange('routes'); }}
+              onClearRoute={() => setSelectedRoute(null)}
               getPlacesService={getPlacesService}
             />
           </div>

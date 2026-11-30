@@ -437,6 +437,8 @@ export interface SegmentDef {
   stopAtEnd?: boolean; // ゴールで停車した記録だけ数える（SA/PAの横の素通りを除く）
   best?: SegmentBest;     // 順方向（スタート→ゴール）
   bestRev?: SegmentBest;  // 逆方向
+  stopFilterMin?: number; // 途中でこの分数以上止まった記録はランキング・ベストから除外（未設定=5分、0=除外しない）
+  runOverrides?: Record<string, 'in' | 'out'>; // 記録ごとの手動指定（キーは runKey）
   createdAt: number;
 }
 
@@ -451,7 +453,7 @@ export async function createSegment(seg: Omit<SegmentDef, 'id'>): Promise<Segmen
   return { ...seg, id: docRef.id };
 }
 
-export async function updateSegment(id: string, patch: Partial<Pick<SegmentDef, 'name' | 'start' | 'end' | 'stopAtEnd' | 'best' | 'bestRev'>>): Promise<void> {
+export async function updateSegment(id: string, patch: Partial<Pick<SegmentDef, 'name' | 'start' | 'end' | 'stopAtEnd' | 'best' | 'bestRev' | 'stopFilterMin' | 'runOverrides'>>): Promise<void> {
   await updateDoc(doc(db, 'segments', id), patch);
 }
 

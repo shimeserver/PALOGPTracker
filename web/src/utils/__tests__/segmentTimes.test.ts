@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { findSegmentAttempts, attemptPath, formatLap, gateDistanceM } from '../segmentTimes';
+import { findSegmentAttempts, attemptPath, formatLap, gateDistanceM, longestStopMs, isRunExcluded, runKey, attemptTimeline, positionOnTimeline } from '../segmentTimes';
 import type { TrackPoint } from '../../firebase/data';
 
 // 東西に一直線の道（緯度35度）。lng 139.00 → 139.10 は約 9.13km
@@ -91,6 +91,42 @@ describe('区間タイム', () => {
     const path = attemptPath(pts, a);
     expect(gateDistanceM(HOME, path[0])).toBeCloseTo(100, 0);
     expect(gateDistanceM(PA, path[path.length - 1])).toBeCloseTo(100, 0);
+  });
+
+  it('途中停車: 途中で止まっていた一番長い時間（信号待ち程度は短く出る）', () => {
+    const half = D / 2;
+    const withShop = track([...drive(0, half, 20), ...Array(360).fill(half), ...drive(half, D, 20)]); // 途中で6分
+    const [a] = findSegmentAttempts(withShop, HOME, PA);
+    expect(longestStopMs(withShop, a) / 1000).toBeGreaterThan(350);
+    expect(longestStopMs(withShop, a) / 1000).toBeLessThan(370);
+    const withSignal = track([...drive(0, half, 20), ...Array(60).fill(half), ...drive(half, D, 20)]); // 信号1分
+    const [b] = findSegmentAttempts(withSignal, HOME, PA);
+    expect(longestStopMs(withSignal, b) / 1000).toBeLessThan(70);
+    const nonstop = track(drive(0, D, 20));
+    const [n] = findSegmentAttempts(nonstop, HOME, PA);
+    expect(longestStopMs(nonstop, n)).toBeLessThan(5000);
+  });
+
+  it('除外の判定: 手動の指定が優先、なければ途中停車の長さ（既定5分）', () => {
+    const k = runKey('r1', 1_700_000_000_123);
+    expect(k).toBe('r1@1700000000');
+    expect(isRunExcluded(6 * 60000, k, undefined)).toBe(true);           // 既定5分
+    expect(isRunExcluded(4 * 60000, k, undefined)).toBe(false);
+    expect(isRunExcluded(4 * 60000, k, 3)).toBe(true);
+    expect(isRunExcluded(60 * 60000, k, 0)).toBe(false);                 // 除外しない設定
+    expect(isRunExcluded(6 * 60000, k, 5, { [k]: 'in' })).toBe(false);   // 手動で含める
+    expect(isRunExcluded(0, k, 5, { [k]: 'out' })).toBe(true);           // 手動で除外
+  });
+
+  it('ゴースト用の経過時間つき点列', () => {
+    const pts = track(drive(0, D, 20));
+    const [a] = findSegmentAttempts(pts, HOME, PA);
+    const tl = attemptTimeline(pts, a);
+    expect(tl[0].t).toBe(0);
+    expect(tl[tl.length - 1].t).toBe(a.durationMs);
+    const mid = positionOnTimeline(tl, a.durationMs / 2);
+    expect(gateDistanceM(HOME, mid)).toBeCloseTo(D / 2, -2); // 等速なので半分の時間で半分の距離
+    expect(positionOnTimeline(tl, a.durationMs * 2)).toEqual(tl[tl.length - 1]);
   });
 
   it('タイム表示', () => {

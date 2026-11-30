@@ -948,8 +948,9 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
     useEffect(() => {
       const map = mapRef.current;
       if (!map || !segmentOverlay) return;
-      const { start, end, highlight } = segmentOverlay;
+      const { start, end, highlight, ghostPaths } = segmentOverlay;
       const bounds = new google.maps.LatLngBounds();
+      ghostPaths?.forEach(g => g.path.forEach(p => bounds.extend(p)));
       const addGate = (g: { lat: number; lng: number; radiusM: number }) => {
         const c = new google.maps.Circle({ center: g, radius: g.radiusM });
         const b = c.getBounds();
@@ -959,7 +960,7 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
       if (start) addGate(start);
       if (end) addGate(end);
       if (bounds.isEmpty()) return;
-      if (!highlight && !(start && end)) {
+      if (!highlight && !ghostPaths?.length && !(start && end)) {
         // 片方の円だけ: 寄りすぎないように中心へ移動するだけ
         map.panTo(bounds.getCenter());
         if ((map.getZoom() ?? 0) < 13) map.setZoom(15);
@@ -1351,6 +1352,19 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
           ))}
           {highlightPaths?.paths.map((path, i) => (
             <Polyline key={`hl-${highlightPaths.key}-${i}`} path={path} options={{ strokeColor: '#7c3aed', strokeWeight: Math.max(3, lineWidth - 1), strokeOpacity: 0.9, zIndex: 35, clickable: false }} />
+          ))}
+          {segmentOverlay?.ghostPaths?.map((g, i) => (
+            <Polyline key={`gp-${i}`} path={g.path} options={{ strokeColor: g.color, strokeWeight: 3, strokeOpacity: 0.35, zIndex: 36, clickable: false }} />
+          ))}
+          {segmentOverlay?.ghosts?.map(g => (
+            <Marker
+              key={`gh-${g.key}`}
+              position={{ lat: g.lat, lng: g.lng }}
+              clickable={false}
+              zIndex={g.best ? 1200 : 1100}
+              icon={{ path: google.maps.SymbolPath.CIRCLE, scale: g.best ? 11 : 9, fillColor: g.color, fillOpacity: g.finished ? 0.55 : 1, strokeColor: '#fff', strokeWeight: 2 }}
+              label={{ text: g.label, color: '#fff', fontWeight: '700', fontSize: '10px' }}
+            />
           ))}
           {segmentOverlay?.highlight && segmentOverlay.highlight.length > 1 && (
             <>

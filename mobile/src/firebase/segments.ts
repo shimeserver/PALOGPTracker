@@ -25,7 +25,7 @@ export async function checkSegmentsForRoute(userId: string, points: TrackPoint[]
       getUserSegments(userId),
       new Promise<SegmentDef[]>((_, reject) => setTimeout(() => reject(new Error('timeout')), timeoutMs)),
     ]);
-    const results = computeSegmentResults(points, segments);
+    const results = computeSegmentResults(points, segments, routeId);
     await Promise.all(results.filter(r => r.isNewBest).map(r => {
       const best: SegmentBest = { ms: r.ms, at: r.startTime };
       if (routeId) best.routeId = routeId;

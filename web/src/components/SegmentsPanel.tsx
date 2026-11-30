@@ -1,17 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Route, Car, TagDef, Landmark, SegmentDef, SegmentGateDef, SegmentBest } from '../firebase/data';
 import { getUserSegments, createSegment, updateSegment, deleteSegment, getUserLandmarks } from '../firebase/data';
-import { findSegmentAttempts, attemptPath, formatLap, gateDistanceM, type SegmentAttempt } from '../utils/segmentTimes';
+import {
+  findSegmentAttempts, attemptPath, formatLap, gateDistanceM, longestStopMs, isRunExcluded, runKey,
+  attemptTimeline, positionOnTimeline, DEFAULT_STOP_FILTER_MIN, type SegmentAttempt, type TimelinePoint,
+} from '../utils/segmentTimes';
 import { carForRoute } from '../utils/carMetrics';
 
 // 区間タイム: スタート/ゴール地点（円）を決めると、全ルートからその区間を走った記録を探してタイム順に並べる。
 // 区間の定義だけ Firestore に保存し、タイムは手元のルート点列から毎回計算する（過去の記録も即反映）。
+
+export interface GhostMarker { key: string; lat: number; lng: number; color: string; label: string; finished: boolean; best: boolean; }
 
 export interface SegmentOverlay {
   start: SegmentGateDef | null;
   end: SegmentGateDef | null;
   highlight: { lat: number; lng: number }[] | null;
   fitKey: string; // 変わったら地図をこの表示に合わせる
+  // ゴースト対決: 全記録の現在位置と、それぞれが通った道（薄く）
+  ghosts?: GhostMarker[];
+  ghostPaths?: { color: string; path: { lat: number; lng: number }[] }[];
 }
 
 interface Props {
@@ -25,14 +33,19 @@ interface Props {
   onOverlay: (o: SegmentOverlay | null) => void;
   onShowRoute: (route: Route) => void; // 地図にそのルートを表示
   onOpenRoute: (route: Route) => void; // ルートタブで開く
+  onClearRoute: () => void;            // 地図のルート表示を消す（ゴースト対決中）
   getPlacesService: () => google.maps.places.PlacesService | null;
 }
 
-type Row = SegmentAttempt & { route: Route; carId?: string; carName?: string; key: string };
+type Row = SegmentAttempt & { route: Route; carId?: string; carName?: string; key: string; stopMs: number; excluded: boolean; manual?: 'in' | 'out' };
 type View = { kind: 'list' } | { kind: 'detail'; id: string } | { kind: 'edit'; id: string | null };
 type Draft = { name: string; start: SegmentGateDef | null; end: SegmentGateDef | null; stopAtEnd: boolean };
 
 const RADII = [50, 100, 150, 200, 300, 500];
+const STOP_FILTER_OPTIONS = [0, 3, 5, 10];
+const GHOST_COLORS = ['#ef4444', '#3b82f6', '#10b981', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316', '#6366f1', '#84cc16', '#06b6d4', '#e11d48', '#a855f7'];
+const GHOST_MAX = 60;
+const RACE_SPEEDS = [5, 10, 30, 60];
 const RULES_HELP =
   '区間を保存するには Firestore のルールに「segments」の許可が必要です。\n'
   + 'Firebase コンソール → Firestore Database → ルール に、リポジトリの firestore.rules にある\n'
@@ -49,12 +62,31 @@ function computeRows(start: SegmentGateDef, end: SegmentGateDef, stopAtEnd: bool
     const attempts = findSegmentAttempts(route.points, start, end, { stopAtEnd });
     if (attempts.length === 0) continue;
     const car = carForRoute(route, cars, tags);
-    attempts.forEach((a, i) => rows.push({
+    attempts.forEach(a => rows.push({
       ...a, route, carId: car?.car.id, carName: car && !car.assumed ? car.car.nickname : undefined,
-      key: `${route.id}:${i}`,
+      key: runKey(route.id, a.startTime), stopMs: longestStopMs(route.points, a), excluded: false,
     }));
   }
   return rows.sort((a, b) => a.durationMs - b.durationMs);
+}
+
+// 途中停車・手動指定で、ランキングから外す記録に印をつける
+function markExcluded(rows: Row[], seg: Pick<SegmentDef, 'stopFilterMin' | 'runOverrides'>): Row[] {
+  return rows.map(r => ({
+    ...r,
+    manual: seg.runOverrides?.[r.key],
+    excluded: isRunExcluded(r.stopMs, r.key, seg.stopFilterMin, seg.runOverrides),
+  }));
+}
+
+// 区間の記録（順位対象だけ）
+function rankedRows(seg: SegmentDef, reverse: boolean, routes: Route[], cars: Car[], tags: TagDef[]): Row[] {
+  const g = gateOf(seg, reverse);
+  return markExcluded(computeRows(g.start, g.end, !!seg.stopAtEnd, routes, cars, tags), seg).filter(r => !r.excluded);
+}
+
+function formatStop(ms: number) {
+  return ms >= 3600000 ? `${Math.floor(ms / 3600000)}時間${Math.round((ms % 3600000) / 60000)}分` : `${Math.round(ms / 60000)}分`;
 }
 
 function gateOf(seg: SegmentDef, reverse: boolean) {
@@ -71,7 +103,7 @@ function defaultRadius(lm?: Landmark): number {
   return lm?.category === 'SA/PA' ? 200 : 100;
 }
 
-export default function SegmentsPanel({ userId, active, routes, cars, tags, startMapPick, stopMapPick, onOverlay, onShowRoute, onOpenRoute, getPlacesService }: Props) {
+export default function SegmentsPanel({ userId, active, routes, cars, tags, startMapPick, stopMapPick, onOverlay, onShowRoute, onOpenRoute, onClearRoute, getPlacesService }: Props) {
   const [segments, setSegments] = useState<SegmentDef[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [rulesMissing, setRulesMissing] = useState(false);
@@ -84,6 +116,12 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
   const [carFilter, setCarFilter] = useState('');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [fitNonce, setFitNonce] = useState(0);
+  const [showExcluded, setShowExcluded] = useState(false);
+  // ゴースト対決
+  const [race, setRace] = useState<{ rows: Row[]; timelines: TimelinePoint[][]; maxMs: number } | null>(null);
+  const [raceT, setRaceT] = useState(0);
+  const [racePlaying, setRacePlaying] = useState(false);
+  const [raceSpeed, setRaceSpeed] = useState(10);
 
   // 初めて開いた時に読み込む
   useEffect(() => {
@@ -108,17 +146,20 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
   const rows = useMemo(() => {
     if (!active || !current) return [];
     const g = gateOf(current, reverse);
-    return computeRows(g.start, g.end, !!current.stopAtEnd, routes, cars, tags);
+    return markExcluded(computeRows(g.start, g.end, !!current.stopAtEnd, routes, cars, tags), current);
   }, [active, current, reverse, routes, cars, tags]);
-  const visibleRows = carFilter ? rows.filter(r => r.carId === carFilter) : rows;
+  const carRows = carFilter ? rows.filter(r => r.carId === carFilter) : rows;
+  const visibleRows = carRows.filter(r => !r.excluded);
+  const excludedRows = carRows.filter(r => r.excluded);
   const best = visibleRows[0];
+  const stopFilterMin = current?.stopFilterMin ?? DEFAULT_STOP_FILTER_MIN;
 
   // 一覧の各区間のベスト・回数（順方向）
   const summaries = useMemo(() => {
     if (!active || view.kind !== 'list') return {};
     const out: Record<string, { best?: number; count: number }> = {};
     for (const s of segments) {
-      const r = computeRows(s.start, s.end, !!s.stopAtEnd, routes, cars, tags);
+      const r = rankedRows(s, false, routes, cars, tags);
       out[s.id] = { best: r[0]?.durationMs, count: r.length };
     }
     return out;
@@ -134,8 +175,9 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
       const differs = (a?: SegmentBest, b?: SegmentBest) =>
         !!b && (!a || Math.abs(a.ms - b.ms) >= 500 || a.routeId !== b.routeId);
       for (const seg of segments) {
-        const best = toBest(computeRows(seg.start, seg.end, !!seg.stopAtEnd, routes, cars, tags)[0]);
-        const bestRev = toBest(computeRows(seg.end, seg.start, !!seg.stopAtEnd, routes, cars, tags)[0]);
+        // 途中で止まった記録・手動で除外した記録はベストにしない
+        const best = toBest(rankedRows(seg, false, routes, cars, tags)[0]);
+        const bestRev = toBest(rankedRows(seg, true, routes, cars, tags)[0]);
         const patch: Partial<Pick<SegmentDef, 'best' | 'bestRev'>> = {};
         if (differs(seg.best, best)) patch.best = best;
         if (differs(seg.bestRev, bestRev)) patch.bestRev = bestRev;
@@ -156,8 +198,49 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
 
   // 地図の表示（円とハイライト）
   const selectedRow = visibleRows.find(r => r.key === selectedKey) ?? null;
+  // ゴースト対決: 再生中は一定間隔で時計を進める
+  useEffect(() => {
+    if (!race || !racePlaying) return;
+    const iv = setInterval(() => {
+      setRaceT(t => {
+        const next = t + 100 * raceSpeed;
+        if (next >= race.maxMs) { setRacePlaying(false); return race.maxMs; }
+        return next;
+      });
+    }, 100);
+    return () => clearInterval(iv);
+  }, [race, racePlaying, raceSpeed]);
+
+  // 区間・向き・絞り込みが変わったら対決は終了
+  useEffect(() => { setRace(null); setRacePlaying(false); }, [current?.id, reverse, carFilter, active]);
+
+  const raceStandings = useMemo(() => {
+    if (!race || !current) return [];
+    const goal = gateOf(current, reverse).end;
+    return race.rows.map((r, i) => {
+      const pos = positionOnTimeline(race.timelines[i], raceT);
+      const finished = raceT >= r.durationMs;
+      const remainKm = finished ? 0 : Math.max(0, gateDistanceM(goal, pos) - goal.radiusM) / 1000;
+      return { row: r, idx: i, pos, finished, remainKm, color: i === 0 ? '#f59e0b' : GHOST_COLORS[(i - 1) % GHOST_COLORS.length] };
+    }).sort((a, b) => (a.finished === b.finished
+      ? (a.finished ? a.row.durationMs - b.row.durationMs : a.remainKm - b.remainKm)
+      : (a.finished ? -1 : 1)));
+  }, [race, raceT, current, reverse]);
+
   useEffect(() => {
     if (!active) return;
+    if (race && current) {
+      const g = gateOf(current, reverse);
+      onOverlay({
+        start: g.start, end: g.end, highlight: null, fitKey: `f${fitNonce}`,
+        ghosts: raceStandings.map(st => ({
+          key: st.row.key, lat: st.pos.lat, lng: st.pos.lng, color: st.color,
+          label: String(st.idx + 1), finished: st.finished, best: st.idx === 0,
+        })),
+        ghostPaths: race.rows.map((r, i) => ({ color: i === 0 ? '#f59e0b' : GHOST_COLORS[(i - 1) % GHOST_COLORS.length], path: attemptPath(r.route.points, r) })),
+      });
+      return;
+    }
     if (view.kind === 'edit') {
       onOverlay({ start: draft.start, end: draft.end, highlight: null, fitKey: `f${fitNonce}` });
     } else if (current) {
@@ -170,7 +253,7 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
     } else {
       onOverlay(null);
     }
-  }, [active, view.kind, draft.start, draft.end, current, reverse, selectedRow, fitNonce, onOverlay]);
+  }, [active, view.kind, draft.start, draft.end, current, reverse, selectedRow, fitNonce, onOverlay, race, raceStandings]);
 
   const selectRow = (row: Row | undefined) => {
     setSelectedKey(row?.key ?? null);
@@ -182,16 +265,48 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
     setView({ kind: 'detail', id: seg.id });
     setReverse(false);
     setCarFilter('');
-    selectRow(computeRows(seg.start, seg.end, !!seg.stopAtEnd, routes, cars, tags)[0]);
+    setShowExcluded(false);
+    selectRow(rankedRows(seg, false, routes, cars, tags)[0]);
   };
 
   const toggleReverse = () => {
     if (!current) return;
     const next = !reverse;
     setReverse(next);
-    const g = gateOf(current, next);
-    const r = computeRows(g.start, g.end, !!current.stopAtEnd, routes, cars, tags);
+    const r = rankedRows(current, next, routes, cars, tags);
     selectRow(carFilter ? r.find(x => x.carId === carFilter) : r[0]);
+  };
+
+  // 区間の設定を保存（失敗したら元に戻す）
+  const patchCurrent = async (patch: Partial<Pick<SegmentDef, 'stopFilterMin' | 'runOverrides'>>) => {
+    if (!current) return;
+    const before = current;
+    setSegments(prev => prev.map(x => x.id === before.id ? { ...x, ...patch } : x));
+    try {
+      await updateSegment(before.id, patch);
+    } catch (e) {
+      setSegments(prev => prev.map(x => x.id === before.id ? before : x));
+      alert(`保存できませんでした: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const setOverride = (key: string, value: 'in' | 'out' | null) => {
+    if (!current) return;
+    const next = { ...(current.runOverrides ?? {}) };
+    if (value) next[key] = value; else delete next[key];
+    void patchCurrent({ runOverrides: next });
+  };
+
+  const startRace = () => {
+    const raceRows = visibleRows.slice(0, GHOST_MAX);
+    if (raceRows.length < 2) return;
+    const timelines = raceRows.map(r => attemptTimeline(r.route.points, r));
+    setRace({ rows: raceRows, timelines, maxMs: Math.max(...raceRows.map(r => r.durationMs)) });
+    setRaceT(0);
+    setRacePlaying(true);
+    setSelectedKey(null);
+    onClearRoute();
+    setFitNonce(n => n + 1);
   };
 
   const openEditor = (seg: SegmentDef | null) => {
@@ -434,10 +549,57 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
                   {cars.map(c => <option key={c.id} value={c.id}>{c.nickname}</option>)}
                 </select>
               )}
+              <select
+                value={stopFilterMin}
+                onChange={e => void patchCurrent({ stopFilterMin: Number(e.target.value) })}
+                title="途中で長く止まった記録（コンビニに寄った等）をランキングから外す"
+                style={{ ...s.input, padding: '5px 8px' }}
+              >
+                {STOP_FILTER_OPTIONS.map(m => <option key={m} value={m}>{m === 0 ? '途中停車も含める' : `途中で${m}分以上止まった記録を除外`}</option>)}
+              </select>
             </div>
+            {!race && visibleRows.length >= 2 && (
+              <button onClick={startRace} style={{ ...s.primaryBtn, marginTop: 8, background: '#7c3aed' }}>
+                👻 ゴースト対決（{Math.min(visibleRows.length, GHOST_MAX)}件を同時に再生）
+              </button>
+            )}
           </div>
 
-          {best && (
+          {race && (
+            <div style={{ flex: 1, overflowY: 'auto' }}>
+              <div style={{ padding: '10px 16px', borderBottom: '1px solid #f3f4f6', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 20, fontWeight: 800, color: '#1f2937', fontVariantNumeric: 'tabular-nums', minWidth: 70 }}>{formatLap(raceT)}</span>
+                <button style={s.smallBtn} onClick={() => { if (raceT >= race.maxMs) setRaceT(0); setRacePlaying(p => !p); }}>{racePlaying ? '⏸ 一時停止' : '▶ 再生'}</button>
+                <button style={s.smallBtn} onClick={() => { setRaceT(0); setRacePlaying(false); }}>⟲ 最初から</button>
+                <select value={raceSpeed} onChange={e => setRaceSpeed(Number(e.target.value))} style={{ ...s.input, padding: '4px 6px' }}>
+                  {RACE_SPEEDS.map(v => <option key={v} value={v}>×{v}</option>)}
+                </select>
+                <span style={{ flex: 1 }} />
+                <button style={{ ...s.linkBtn, color: '#6b7280' }} onClick={() => { setRace(null); setRacePlaying(false); setFitNonce(n => n + 1); }}>✕ 終了</button>
+              </div>
+              <input type="range" min={0} max={race.maxMs} step={1000} value={raceT}
+                onChange={e => { setRaceT(Number(e.target.value)); setRacePlaying(false); }}
+                style={{ width: 'calc(100% - 32px)', margin: '6px 16px 2px' }} />
+              {raceStandings.map((st, pos) => (
+                <div key={st.row.key} style={{ ...s.row, cursor: 'default', opacity: st.finished ? 1 : 0.9 }}>
+                  <span style={{ width: 22, fontSize: 12, color: '#9ca3af', textAlign: 'center', flexShrink: 0 }}>{pos + 1}</span>
+                  <span style={{ width: 20, height: 20, borderRadius: 10, background: st.color, color: '#fff', fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '2px solid #fff', boxShadow: '0 0 0 1px #e5e7eb' }}>{st.idx + 1}</span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#1f2937', fontVariantNumeric: 'tabular-nums' }}>
+                      {st.finished ? `🏁 ${formatLap(st.row.durationMs)}` : `残り ${st.remainKm.toFixed(1)}km`}
+                      {st.idx === 0 && <span style={{ fontSize: 11, color: '#d97706', marginLeft: 6 }}>ベスト</span>}
+                    </div>
+                    <div style={{ fontSize: 11, color: '#9ca3af', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {formatWhen(st.row.startTime)}{st.row.carName ? ` ・ ${st.row.carName}` : ''}
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {visibleRows.length > GHOST_MAX && <p style={{ color: '#9ca3af', fontSize: 11, padding: '8px 16px' }}>速い順に{GHOST_MAX}件まで表示しています</p>}
+            </div>
+          )}
+
+          {!race && best && (
             <div style={s.bestBox}>
               <div style={{ fontSize: 11, color: '#92400e', fontWeight: 600 }}>🏆 ベスト</div>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
@@ -451,6 +613,7 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
             </div>
           )}
 
+          {!race && (
           <div style={{ flex: 1, overflowY: 'auto' }}>
             {visibleRows.length === 0 ? (
               <p style={{ color: '#9ca3af', fontSize: 13, textAlign: 'center', padding: '24px 16px', lineHeight: 1.7 }}>
@@ -470,22 +633,46 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
                       <span style={{ fontSize: 11, color: '#6b7280' }}>{r.avgKmh.toFixed(0)}km/h ・ {r.distanceKm.toFixed(1)}km</span>
                     </div>
                     <div style={{ fontSize: 11, color: '#9ca3af', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {r.stopMs >= 60000 && <span style={{ color: '#d97706' }}>⏸ 途中{formatStop(r.stopMs)}停車 ・ </span>}
                       {formatWhen(r.startTime)}{r.carName ? ` ・ ${r.carName}` : ''} ・ {r.route.name || '（無名）'}
                     </div>
                   </div>
                   {sel && (
-                    <button
-                      style={s.smallBtn}
-                      title="このルート全体をルートタブで開く"
-                      onClick={e => { e.stopPropagation(); onOpenRoute(r.route); }}
-                    >開く</button>
+                    <>
+                      <button style={s.smallBtn} title="ランキングから外す" onClick={e => { e.stopPropagation(); setOverride(r.key, 'out'); setSelectedKey(null); }}>除外</button>
+                      <button style={s.smallBtn} title="このルート全体をルートタブで開く" onClick={e => { e.stopPropagation(); onOpenRoute(r.route); }}>開く</button>
+                    </>
                   )}
                 </div>
               );
             })}
+
+            {excludedRows.length > 0 && (
+              <div style={{ borderTop: '1px solid #e8eaed' }}>
+                <button onClick={() => setShowExcluded(v => !v)} style={{ ...s.linkBtn, color: '#6b7280', padding: '10px 16px', fontSize: 12 }}>
+                  {showExcluded ? '▾' : '▸'} 除外した記録 {excludedRows.length}件
+                </button>
+                {showExcluded && excludedRows.map(r => (
+                  <div key={r.key} style={{ ...s.row, opacity: 0.6 }} onClick={() => selectRow(r)}>
+                    <span style={{ width: 28, textAlign: 'center', color: '#9ca3af', flexShrink: 0 }}>—</span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                        <span style={{ fontSize: 14, fontWeight: 700, color: '#6b7280', fontVariantNumeric: 'tabular-nums' }}>{formatLap(r.durationMs)}</span>
+                        <span style={{ fontSize: 11, color: '#d97706' }}>{r.manual === 'out' ? '手動で除外' : `途中${formatStop(r.stopMs)}停車`}</span>
+                      </div>
+                      <div style={{ fontSize: 11, color: '#9ca3af', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {formatWhen(r.startTime)} ・ {r.route.name || '（無名）'}
+                      </div>
+                    </div>
+                    <button style={s.smallBtn} title="ランキングに戻す" onClick={e => { e.stopPropagation(); setOverride(r.key, r.manual === 'out' ? null : 'in'); }}>含める</button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
+          )}
           <p style={{ color: '#9ca3af', fontSize: 11, padding: '8px 16px', margin: 0, borderTop: '1px solid #f3f4f6', lineHeight: 1.6 }}>
-            スタートの円を出てからゴールの円に入るまでの時間（途中の停車も含む）。通った道は問いません。
+            スタートの円を出てからゴールの円に入るまでの時間（信号待ち等の停車も含む）。通った道は問いません。
             {current.stopAtEnd && ' ゴールで停車した記録だけを数えています。'}
           </p>
         </>

@@ -635,3 +635,25 @@ test('route photos: position by time along the route, album photos in the drive 
   assert.deepEqual(merged.map(p => p.key), ['d:dev-2', 'd:dev-1']); // 撮影順・同じ写真は端末側
   assert.equal(merged[1].spotName, '大黒PA');                         // スポット名は引き継ぐ
 });
+
+test('segment results: a run with a long stop midway is not a personal best', () => {
+  const m = environment().load('utils/segmentResults.ts');
+  const LAT = 35, K = 111320 * Math.cos(LAT * Math.PI / 180), D = 0.1 * K;
+  const pts = [];
+  let t = 0;
+  for (let x = 0; x <= D / 2; x += 20, t += 1000) pts.push({ lat: LAT, lng: 139 + x / K, timestamp: t, speed: 0 });
+  for (let i = 0; i < 400; i++, t += 1000) pts.push({ lat: LAT, lng: 139 + (D / 2) / K, timestamp: t, speed: 0 }); // 途中で6分40秒
+  for (let x = D / 2; x <= D; x += 40, t += 1000) pts.push({ lat: LAT, lng: 139 + x / K, timestamp: t, speed: 0 }); // 後半は速い
+  const seg = {
+    id: 's', userId: 'u', name: '家 → PA',
+    start: { lat: LAT, lng: 139.0, radiusM: 100 }, end: { lat: LAT, lng: 139.1, radiusM: 100 },
+    best: { ms: 60 * 60000, at: 0 }, // 1時間（どんな記録でも速い）
+  };
+  const [r] = m.computeSegmentResults(pts, [seg], 'route1');
+  assert.equal(r.excluded, true);
+  assert.equal(r.isNewBest, false);
+  assert.match(m.formatSegmentResult(r), /途中7分停車のためベスト対象外/);
+  // 除外しない設定なら自己ベスト
+  const [r2] = m.computeSegmentResults(pts, [{ ...seg, stopFilterMin: 0 }], 'route1');
+  assert.equal(r2.isNewBest, true);
+});
