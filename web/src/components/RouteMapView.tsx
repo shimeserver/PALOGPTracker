@@ -1609,35 +1609,35 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
             <div style={ui.routeInfo}>
               <span style={{ color:'#1f2937', fontWeight:700, fontSize:14 }}>{route.name || '（無名）'}</span>
               <span style={{ color:'#6b7280', fontSize:12 }}>
-                {route.totalDistance.toFixed(1)}km | 平均 {route.avgSpeed.toFixed(0)}km/h | 最高 {route.maxSpeed.toFixed(0)}km/h
+                <span style={{ whiteSpace:'nowrap' }}>{route.totalDistance.toFixed(1)}km | 平均 {route.avgSpeed.toFixed(0)}km/h | 最高 {route.maxSpeed.toFixed(0)}km/h</span>
                 {fuelEstimate && (
-                  <span title={fuelCostTitle(fuelEstimate)} style={{ cursor: 'help' }}> | ⛽ 約{formatYen(fuelEstimate.yen)}</span>
+                  <span title={fuelCostTitle(fuelEstimate)} style={{ cursor: 'help', whiteSpace:'nowrap' }}> | ⛽ 約{formatYen(fuelEstimate.yen)}</span>
                 )}
               </span>
             </div>
             {!playback ? (
-              <div style={{ display:'flex', gap:8, alignItems:'center' }}>
-                <label style={{ color:'#6b7280', fontSize:12 }}>速度:</label>
+              <div style={ui.ctrlRow}>
+                <label style={{ color:'#6b7280', fontSize:12, whiteSpace:'nowrap' }}>速度:</label>
                 <select value={playSpeed} onChange={e => setPlaySpeed(Number(e.target.value))} style={ui.select}>
                   <option value={1}>1x</option><option value={5}>5x</option>
                   <option value={20}>20x</option><option value={50}>50x</option>
                 </select>
-                <button className="btn-primary" style={{ padding:'7px 16px', fontSize:13 }} onClick={() => { setPlayIndex(0); setPlayback(true); }}>▶ 再生</button>
+                <button className="btn-primary" style={{ padding:'7px 16px', fontSize:13, whiteSpace:'nowrap', flexShrink:0 }} onClick={() => { setPlayIndex(0); setPlayback(true); }}>▶ 再生</button>
                 {hasElevationData(route.points) && (
-                  <button onClick={() => setShowElev(e => !e)} style={{ padding:'7px 12px', fontSize:13, background: showElev ? '#eff6ff' : '#f3f4f6', border: showElev ? '1.5px solid #2563eb' : '1.5px solid #e8eaed', borderRadius:6, cursor:'pointer', color: showElev ? '#2563eb' : '#374151', fontWeight:500 }}>⛰ 標高</button>
+                  <button onClick={() => setShowElev(e => !e)} style={{ padding:'7px 12px', fontSize:13, background: showElev ? '#eff6ff' : '#f3f4f6', border: showElev ? '1.5px solid #2563eb' : '1.5px solid #e8eaed', borderRadius:6, cursor:'pointer', color: showElev ? '#2563eb' : '#374151', fontWeight:500, whiteSpace:'nowrap', flexShrink:0 }}>⛰ 標高</button>
                 )}
                 {routePhotos.length > 0 && (
                   <button onClick={() => setShowPhotos(v => !v)} title="このドライブ中に撮った写真（スポットのアルバムから）を地図に表示"
-                    style={{ padding:'7px 12px', fontSize:13, background: showPhotos ? '#fff7ed' : '#f3f4f6', border: showPhotos ? '1.5px solid #f97316' : '1.5px solid #e8eaed', borderRadius:6, cursor:'pointer', color: showPhotos ? '#c2410c' : '#374151', fontWeight:500 }}>📸 写真 {routePhotos.length}</button>
+                    style={{ padding:'7px 12px', fontSize:13, background: showPhotos ? '#fff7ed' : '#f3f4f6', border: showPhotos ? '1.5px solid #f97316' : '1.5px solid #e8eaed', borderRadius:6, cursor:'pointer', color: showPhotos ? '#c2410c' : '#374151', fontWeight:500, whiteSpace:'nowrap', flexShrink:0 }}>📸 写真 {routePhotos.length}</button>
                 )}
                 <button
                   onClick={() => setVisitMode(m => !m)}
-                  style={{ padding:'7px 12px', fontSize:13, background: visitMode ? '#ecfeff' : '#f3f4f6', border: visitMode ? '1.5px solid #0891b2' : '1.5px solid #e8eaed', borderRadius:6, cursor:'pointer', color: visitMode ? '#0891b2' : '#374151', fontWeight:500 }}
+                  style={{ padding:'7px 12px', fontSize:13, background: visitMode ? '#ecfeff' : '#f3f4f6', border: visitMode ? '1.5px solid #0891b2' : '1.5px solid #e8eaed', borderRadius:6, cursor:'pointer', color: visitMode ? '#0891b2' : '#374151', fontWeight:500, whiteSpace:'nowrap', flexShrink:0 }}
                   title="立ち寄り登録: 後から行ったスポットを地図上でクリックすると、最寄りルート地点の通過時刻でスポットとして記録します（ルートは変更しません）"
                 >
                   📍 立ち寄り
                 </button>
-                {onUpdateRoute && <button onClick={startEditMode} style={{ padding:'7px 14px', fontSize:13, background:'#f3f4f6', border:'1.5px solid #e8eaed', borderRadius:6, cursor:'pointer', color:'#374151', fontWeight:500 }}>✏️ 編集</button>}
+                {onUpdateRoute && <button onClick={startEditMode} style={{ padding:'7px 14px', fontSize:13, background:'#f3f4f6', border:'1.5px solid #e8eaed', borderRadius:6, cursor:'pointer', color:'#374151', fontWeight:500, whiteSpace:'nowrap', flexShrink:0 }}>✏️ 編集</button>}
               </div>
             ) : (
               <div style={{ display:'flex', gap:12, alignItems:'center' }}>
@@ -1862,10 +1862,14 @@ const ui: Record<string, React.CSSProperties> = {
   panel: {
     position:'absolute', bottom:20, left:'50%', transform:'translateX(-50%)',
     background:'rgba(255,255,255,0.97)', borderRadius:12, padding:'12px 20px',
-    display:'flex', gap:16, alignItems:'center', zIndex:1000,
-    border:'1px solid #e8eaed', boxShadow:'0 4px 16px rgba(0,0,0,0.12)', backdropFilter:'blur(8px)', maxWidth:'90%',
+    // left:50% のままだと使える幅が地図の半分になり、ボタンが増えると文字が折り返す。
+    // 中身の幅（最大90%）まで広げ、それでも入らなければボタン列ごと次の段へ
+    width:'max-content', maxWidth:'90%', boxSizing:'border-box',
+    display:'flex', flexWrap:'wrap', justifyContent:'center', gap:'10px 16px', alignItems:'center', zIndex:1000,
+    border:'1px solid #e8eaed', boxShadow:'0 4px 16px rgba(0,0,0,0.12)', backdropFilter:'blur(8px)',
   },
-  routeInfo: { display:'flex', flexDirection:'column', gap:2 },
+  routeInfo: { display:'flex', flexDirection:'column', gap:2, minWidth:0 },
+  ctrlRow: { display:'flex', gap:8, alignItems:'center', flexWrap:'wrap', justifyContent:'center' },
   toolBtn: { padding:'7px 12px', fontSize:12.5, color:'#fff', border:'none', borderRadius:6, cursor:'pointer', fontWeight:600, whiteSpace:'nowrap' as const },
   iconBtn: { width:32, height:32, display:'flex', alignItems:'center', justifyContent:'center', fontSize:15, background:'#f3f4f6', border:'1.5px solid #e8eaed', borderRadius:6, cursor:'pointer', color:'#374151', flexShrink:0 },
   select: { background:'#f8f9fa', color:'#1f2937', border:'1.5px solid #e8eaed', borderRadius:6, padding:'4px 8px', fontSize:13 },
