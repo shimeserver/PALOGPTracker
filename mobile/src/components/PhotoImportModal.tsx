@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Modal, FlatList, ActivityIndicator, Linking } from 'react-native';
 import { Image } from 'expo-image';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Landmark, LandmarkPhoto } from '../types';
 import { requestMediaAccess, scanGeotaggedPhotos, loadDismissed, addDismissed, MediaAccess, ScanProgress } from '../utils/galleryScan';
 import { matchPhotosToSpots, importedSourceIds, SpotPhotoGroup, GeoPhoto } from '../utils/photoAlbum';
@@ -18,6 +19,7 @@ const RANGES: { key: Range; label: string }[] = [
   { key: 'all', label: 'すべて' },
 ];
 const EST_MB_PER_PHOTO = 0.5; // 本体1600px＋サムネイル640px のおおよそ
+const KEEP_AWAKE_TAG = 'photo-import';
 
 function sinceOf(range: Range): number {
   const now = Date.now();
@@ -51,6 +53,15 @@ export default function PhotoImportModal({ visible, onClose, userId, landmarks, 
   const [upload, setUpload] = useState({ done: 0, total: 0, failed: 0, spot: '' });
   const [error, setError] = useState<string | null>(null);
   const cancelRef = useRef(false);
+
+  // 写真を探している間・アップロード中は画面を消さない
+  // （画面が消えてアプリが裏に回ると、Android では JS のタイマーが止まり取り込みも止まるため）
+  const busy = phase === 'scanning' || phase === 'uploading';
+  useEffect(() => {
+    if (!busy) return;
+    activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
+    return () => { deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {}); };
+  }, [busy]);
 
   // 開くたびに最初から
   useEffect(() => {
@@ -117,27 +128,20 @@ export default function PhotoImportModal({ visible, onClose, userId, landmarks, 
     let done = 0, failed = 0;
     for (const g of plan) {
       if (cancelRef.current) break;
-      const uploaded: LandmarkPhoto[] = [];
       for (const p of g.photos) {
         if (cancelRef.current) break;
         setUpload({ done, total, failed, spot: g.spot.name });
         try {
-          uploaded.push(await uploadSpotPhoto(userId, g.spot.id!, {
+          const photo = await uploadSpotPhoto(userId, g.spot.id!, {
             uri: p.uri, width: p.width, height: p.height, takenAt: p.takenAt, sourceId: p.id,
-          }));
+          });
+          // 1枚ごとに保存（途中で止まっても、そこまでの写真はアルバムに残り、次回は残りだけが候補に出る）
+          await addLandmarkPhotos(g.spot.id!, [photo]);
+          onImported(g.spot.id!, [photo]);
         } catch {
           failed++;
         }
         done++;
-      }
-      // スポットごとに保存（途中で止めても、そこまでの写真は残る）
-      if (uploaded.length > 0) {
-        try {
-          await addLandmarkPhotos(g.spot.id!, uploaded);
-          onImported(g.spot.id!, uploaded);
-        } catch {
-          failed += uploaded.length;
-        }
       }
     }
     setUpload({ done, total, failed, spot: '' });
@@ -277,6 +281,7 @@ export default function PhotoImportModal({ visible, onClose, userId, landmarks, 
             <ActivityIndicator color="#2563eb" size="large" />
             <Text style={styles.progressText}>アップロード中… {upload.done} / {upload.total}</Text>
             {!!upload.spot && <Text style={styles.note}>{upload.spot}</Text>}
+            <Text style={[styles.note, { textAlign: 'center' }]}>終わるまで画面は自動で消えません。{'\n'}他のアプリに切り替えると一時停止し、戻ると続きから再開します。</Text>
             <View style={styles.bar}><View style={[styles.barFill, { width: `${upload.total ? Math.round(upload.done / upload.total * 100) : 0}%` }]} /></View>
             <TouchableOpacity onPress={() => { cancelRef.current = true; }} style={styles.secondary}>
               <Text style={styles.secondaryText}>中止（ここまでの写真は保存）</Text>

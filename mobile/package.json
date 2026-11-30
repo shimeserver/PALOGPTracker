@@ -19,6 +19,7 @@
     "expo-image": "~55.0.6",
     "expo-image-manipulator": "~55.0.21",
     "expo-image-picker": "~55.0.13",
+    "expo-keep-awake": "~55.0.8",
     "expo-linking": "^55.0.8",
     "expo-location": "~55.1.4",
     "expo-media-library": "~55.0.21",
