@@ -1,5 +1,5 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { GoogleMap, Polyline, Marker, InfoWindow } from '@react-google-maps/api';
+import { Fragment, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { GoogleMap, Polyline, Marker, InfoWindow, Circle } from '@react-google-maps/api';
 import { getUserLandmarks, saveLandmark, updateRoutePoints, restoreRoutePoints, addFuelLog, getUserCars, saveRouteChunked } from '../firebase/data';
 import type { Route, Landmark, TagDef, TrackPoint, Car, TrackingMode } from '../firebase/data';
 import type { MapSettings } from './SettingsPanel';
@@ -12,6 +12,7 @@ import { corridorRoute } from '../utils/osmCorridor';
 import ElevationProfile, { hasElevationData } from './ElevationProfile';
 import DensityOverlay from './DensityOverlay';
 import { formatYen, fuelCostTitle, type FuelCostEstimate } from '../utils/carMetrics';
+import type { SegmentOverlay } from './SegmentsPanel';
 
 function haversineKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const R = 6371;
@@ -144,10 +145,14 @@ interface Props {
   fuelCostOf?: (route: Route) => FuelCostEstimate | null;
   // 給油記録を追加した（ガソリン代の目安の再計算用）
   onFuelLogged?: () => void;
+  // 区間タイム: スタート/ゴールの円と、選んだ記録の区間ハイライト
+  segmentOverlay?: SegmentOverlay | null;
+  // 地図クリック待ちの案内文（省略時はスポット登録用の文言）
+  mapPickHint?: string;
 }
 
 const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
-  function RouteMapView({ route: routeProp, allRoutes, userId, mapSettings, onMapSettings, onMapRightClick, pinDragMode, onUpdateRoute, cars = [], createToken = 0, onRouteCreated, fuelCostOf, onFuelLogged }, ref) {
+  function RouteMapView({ route: routeProp, allRoutes, userId, mapSettings, onMapSettings, onMapRightClick, pinDragMode, onUpdateRoute, cars = [], createToken = 0, onRouteCreated, fuelCostOf, onFuelLogged, segmentOverlay, mapPickHint }, ref) {
     // 一から作成中のルート（未保存の下書き）。存在する間は地図・編集UIの対象になり、
     // 既存ルートの編集と同じツール（➕延長・✂️区間修正・↺）でそのまま形を作れる
     const [draft, setDraft] = useState<Route | null>(null);
@@ -921,6 +926,31 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [route?.id, isAllMode, allRoutes.length]);
 
+    // 区間タイム: 表示を区間に合わせる（ルートを選び直した時もこちらが後に効く）
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map || !segmentOverlay) return;
+      const { start, end, highlight } = segmentOverlay;
+      const bounds = new google.maps.LatLngBounds();
+      const addGate = (g: { lat: number; lng: number; radiusM: number }) => {
+        const c = new google.maps.Circle({ center: g, radius: g.radiusM });
+        const b = c.getBounds();
+        if (b) bounds.union(b);
+      };
+      highlight?.forEach(p => bounds.extend(p));
+      if (start) addGate(start);
+      if (end) addGate(end);
+      if (bounds.isEmpty()) return;
+      if (!highlight && !(start && end)) {
+        // 片方の円だけ: 寄りすぎないように中心へ移動するだけ
+        map.panTo(bounds.getCenter());
+        if ((map.getZoom() ?? 0) < 13) map.setZoom(15);
+        return;
+      }
+      map.fitBounds(bounds, 60);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [segmentOverlay?.fitKey]);
+
     // 下書き（作成中）は保存前なので出さない
     const fuelEstimate = route && !draft && fuelCostOf ? fuelCostOf(route) : null;
 
@@ -960,7 +990,7 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
       <div style={{ position: 'relative', height: '100%' }}>
         {onMapRightClick && (
           <div style={{ position: 'absolute', top: 56, left: '50%', transform: 'translateX(-50%)', zIndex: 1000, background: 'rgba(37,99,235,0.95)', color: '#fff', padding: '8px 20px', borderRadius: 24, fontSize: 13, fontWeight: 600, boxShadow: '0 2px 8px rgba(0,0,0,0.2)', pointerEvents: 'none', whiteSpace: 'nowrap' }}>
-            👆 地図上のスポット（店舗・施設）をクリックして確定
+            {mapPickHint ?? '👆 地図上のスポット（店舗・施設）をクリックして確定'}
           </div>
         )}
         {!isAllMode && route && !editMode && visitMode && (
@@ -1225,6 +1255,33 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
               onClick={() => applySectionGeometry(sectionCandidates.a, sectionCandidates.b, rc)}
             />
           ))}
+          {segmentOverlay?.highlight && segmentOverlay.highlight.length > 1 && (
+            <>
+              <Polyline path={segmentOverlay.highlight} options={{ strokeColor: '#ffffff', strokeWeight: lineWidth + 7, strokeOpacity: 0.9, zIndex: 40, clickable: false }} />
+              <Polyline path={segmentOverlay.highlight} options={{ strokeColor: '#f97316', strokeWeight: lineWidth + 3, strokeOpacity: 1, zIndex: 41, clickable: false }} />
+            </>
+          )}
+          {([['start', '#16a34a', 'S'], ['end', '#dc2626', 'G']] as const).map(([k, color, text]) => {
+            const g = segmentOverlay?.[k];
+            if (!g) return null;
+            return (
+              <Fragment key={`seg-${k}`}>
+                <Circle
+                  center={{ lat: g.lat, lng: g.lng }}
+                  radius={g.radiusM}
+                  options={{ strokeColor: color, strokeWeight: 2, strokeOpacity: 0.9, fillColor: color, fillOpacity: 0.12, clickable: false, zIndex: 42 }}
+                />
+                <Marker
+                  position={{ lat: g.lat, lng: g.lng }}
+                  clickable={false}
+                  zIndex={1000}
+                  title={g.label}
+                  icon={{ path: google.maps.SymbolPath.CIRCLE, scale: 11, fillColor: color, fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 }}
+                  label={{ text, color: '#fff', fontWeight: '700', fontSize: '12px' }}
+                />
+              </Fragment>
+            );
+          })}
         </GoogleMap>
 
         {/* 青ピン：スポット登録モーダル */}

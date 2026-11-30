@@ -415,6 +415,34 @@ export async function getVisits(landmarkId: string): Promise<Visit[]> {
   return visits.sort((a, b) => b.timestamp - a.timestamp);
 }
 
+// --- 区間タイム（スタート/ゴールの円で区切った区間。タイムはルートの点列から都度計算） ---
+export interface SegmentGateDef { lat: number; lng: number; radiusM: number; label?: string; }
+export interface SegmentDef {
+  id: string; userId: string; name: string;
+  start: SegmentGateDef; end: SegmentGateDef;
+  stopAtEnd?: boolean; // ゴールで停車した記録だけ数える（SA/PAの横の素通りを除く）
+  createdAt: number;
+}
+
+export async function getUserSegments(userId: string): Promise<SegmentDef[]> {
+  const q = query(collection(db, 'segments'), where('userId', '==', userId));
+  const snap = await getDocs(q);
+  return snap.docs.map(d => ({ id: d.id, ...d.data() } as SegmentDef)).sort((a, b) => a.createdAt - b.createdAt);
+}
+
+export async function createSegment(seg: Omit<SegmentDef, 'id'>): Promise<SegmentDef> {
+  const docRef = await addDoc(collection(db, 'segments'), seg);
+  return { ...seg, id: docRef.id };
+}
+
+export async function updateSegment(id: string, patch: Partial<Pick<SegmentDef, 'name' | 'start' | 'end' | 'stopAtEnd'>>): Promise<void> {
+  await updateDoc(doc(db, 'segments', id), patch);
+}
+
+export async function deleteSegment(id: string): Promise<void> {
+  await deleteDoc(doc(db, 'segments', id));
+}
+
 // --- タグ ---
 export async function getUserTags(userId: string): Promise<TagDef[]> {
   const q = query(collection(db, 'tags'), where('userId', '==', userId));
