@@ -127,3 +127,63 @@ export async function scanGeotaggedPhotos(
   if (newlyRead > 0) await writeJson(CACHE_FILE, cache).catch(() => {});
   return out;
 }
+
+// 写真へのアクセスがすでに許可されているか（ダイアログは出さない）
+export async function hasMediaAccess(): Promise<boolean> {
+  try {
+    const p = await MediaLibrary.getPermissionsAsync(false, ['photo']);
+    return p.granted;
+  } catch {
+    return false;
+  }
+}
+
+export interface DevicePhoto {
+  id: string;
+  uri: string;
+  takenAt: number;
+  lat?: number;   // 写真に位置情報があれば
+  lng?: number;
+}
+
+/**
+ * from〜to に撮った端末の写真（ルートに写真を並べる用）。位置は前回のスキャン結果を使い、無ければその場で読む。
+ * 許可が無ければ空。1回のドライブなので最大300枚まで。
+ */
+export async function devicePhotosBetween(from: number, to: number): Promise<DevicePhoto[]> {
+  if (!(await hasMediaAccess())) return [];
+  const page = await MediaLibrary.getAssetsAsync({
+    mediaType: MediaLibrary.MediaType.photo,
+    first: 300,
+    sortBy: [[MediaLibrary.SortBy.creationTime, true]],
+    createdAfter: from,
+    createdBefore: to,
+  });
+  if (page.assets.length === 0) return [];
+  const cache = await readJson<GeoCache>(CACHE_FILE, { items: {} });
+  let changed = false;
+  const out: DevicePhoto[] = [];
+  for (let i = 0; i < page.assets.length; i += PARALLEL) {
+    await Promise.all(page.assets.slice(i, i + PARALLEL).map(async a => {
+      let entry = cache.items[a.id];
+      if (entry === undefined) {
+        entry = 0;
+        try {
+          const info = await MediaLibrary.getAssetInfoAsync(a, { shouldDownloadFromNetwork: false });
+          const loc = info.location;
+          if (loc && Number.isFinite(loc.latitude) && Number.isFinite(loc.longitude) && !(loc.latitude === 0 && loc.longitude === 0)) {
+            entry = [loc.latitude, loc.longitude, a.creationTime || a.modificationTime, a.width, a.height, info.localUri ?? a.uri];
+          }
+        } catch { /* 位置なし扱い */ }
+        cache.items[a.id] = entry;
+        changed = true;
+      }
+      const takenAt = a.creationTime || a.modificationTime;
+      out.push(entry === 0
+        ? { id: a.id, uri: a.uri, takenAt }
+        : { id: a.id, uri: entry[5] || a.uri, takenAt, lat: entry[0], lng: entry[1] });
+    }));
+  }
+  if (changed) await writeJson(CACHE_FILE, cache).catch(() => {});
+  return out.sort((x, y) => x.takenAt - y.takenAt);
+}
