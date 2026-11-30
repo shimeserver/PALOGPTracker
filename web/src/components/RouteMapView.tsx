@@ -1336,16 +1336,21 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
               key={`ph-${g.first}`}
               position={{ lat: g.lat, lng: g.lng }}
               mapPaneName={OVERLAY_MOUSE_TARGET}
+              // 写真はルート上に置くので、ルート線のクリック判定より前に出す（でないと写真の中央でカーソルが変わらない）
+              zIndex={2000}
               getPixelPositionOffset={(w, h) => ({ x: -w / 2, y: -h / 2 })}
             >
+              {/* 周りに透明な余白をとって、当たり判定を写真より一回り大きくする */}
               <div
+                className="route-photo-marker"
                 onClick={e => { e.stopPropagation(); setPhotoViewer(g.first); }}
-                title={g.count > 1 ? `写真 ${g.count}枚` : '写真'}
-                style={{ position: 'relative', cursor: 'zoom-in' }}
+                onMouseDown={e => e.stopPropagation()}
+                title={g.count > 1 ? `写真 ${g.count}枚（クリックで拡大）` : '写真（クリックで拡大）'}
+                style={{ position: 'relative', padding: 8, cursor: 'zoom-in' }}
               >
-                <img src={g.thumb} style={{ width: 42, height: 42, borderRadius: 8, border: '2px solid #fff', boxShadow: '0 2px 6px rgba(0,0,0,0.35)', objectFit: 'cover', display: 'block' }} />
+                <img src={g.thumb} draggable={false} style={{ width: 46, height: 46, borderRadius: 8, border: '2px solid #fff', boxShadow: '0 2px 6px rgba(0,0,0,0.35)', objectFit: 'cover', display: 'block', pointerEvents: 'none' }} />
                 {g.count > 1 && (
-                  <span style={{ position: 'absolute', top: -6, right: -6, background: '#f97316', color: '#fff', fontSize: 10, fontWeight: 700, borderRadius: 9, padding: '1px 5px', border: '1.5px solid #fff' }}>{g.count}</span>
+                  <span style={{ position: 'absolute', top: 2, right: 2, background: '#f97316', color: '#fff', fontSize: 10, fontWeight: 700, borderRadius: 9, padding: '1px 5px', border: '1.5px solid #fff', pointerEvents: 'none' }}>{g.count}</span>
                 )}
               </div>
             </OverlayViewF>
