@@ -36,6 +36,15 @@
         <data android:scheme="palogptracker"/>
       </intent-filter>
     </activity>
+    <!-- ホーム画面ウィジェット「記録」（react-native-android-widget） -->
+    <service android:name="com.reactnativeandroidwidget.RNWidgetCollectionService" android:permission="android.permission.BIND_REMOTEVIEWS"/>
+    <receiver android:name=".widget.RecordWidget" android:exported="false" android:label="PALOGPTracker 記録">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+        <action android:name="com.palow.palogptracker.WIDGET_CLICK"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widgetprovider_recordwidget"/>
+    </receiver>
     <uses-library android:name="org.apache.http.legacy" android:required="false"/>
   </application>
 </manifest>
