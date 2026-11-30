@@ -607,3 +607,31 @@ test('segment results after recording: fastest pass per direction, new personal 
   assert.equal(noBest.some(x => x.isNewBest), false);
   assert.doesNotMatch(m.formatSegmentResult(noBest[0]), /ベスト/);
 });
+
+test('route photos: position by time along the route, album photos in the drive window, device copy wins', () => {
+  const m = environment().load('utils/routePhotos.ts');
+  const pts = [
+    { lat: 35.0, lng: 139.0, timestamp: 1_000_000 },
+    { lat: 35.1, lng: 139.0, timestamp: 1_100_000 },
+  ];
+  assert.deepEqual(m.positionAt(pts, 1_050_000), { lat: 35.05, lng: 139.0 });
+  assert.deepEqual(m.positionAt(pts, 900_000), { lat: 35.0, lng: 139.0 });      // 出発前15分以内 → 始点
+  assert.equal(m.positionAt(pts, 1_100_000 + 16 * 60_000), null);               // 到着後15分より後 → 対象外
+  const spots = [
+    { name: '大黒PA', lat: 35.46, lng: 139.68, photos: [
+      { url: 'u1', thumbUrl: 't1', storagePath: 'p1', takenAt: 1_050_000, sourceId: 'dev-1' },
+      { url: 'u2', storagePath: 'p2', takenAt: 5_000_000 },                    // 別の日 → 対象外
+    ] },
+  ];
+  const album = m.albumPhotosForRoute(pts, spots);
+  assert.equal(album.length, 1);
+  assert.equal(album[0].thumb, 't1');
+  assert.equal(album[0].spotName, '大黒PA');
+  const device = [
+    { key: 'd:dev-1', url: 'file:///a.jpg', thumb: 'file:///a.jpg', takenAt: 1_050_000, lat: 35.46, lng: 139.68, source: 'device', sourceId: 'dev-1' },
+    { key: 'd:dev-2', url: 'file:///b.jpg', thumb: 'file:///b.jpg', takenAt: 1_020_000, lat: 35.02, lng: 139.0, source: 'device', sourceId: 'dev-2' },
+  ];
+  const merged = m.mergeRoutePhotos(album, device);
+  assert.deepEqual(merged.map(p => p.key), ['d:dev-2', 'd:dev-1']); // 撮影順・同じ写真は端末側
+  assert.equal(merged[1].spotName, '大黒PA');                         // スポット名は引き継ぐ
+});

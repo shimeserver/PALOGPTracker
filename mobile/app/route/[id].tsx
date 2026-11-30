@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Modal, TextInput, Alert, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Modal, TextInput, Alert, ScrollView, FlatList, useWindowDimensions } from 'react-native';
+import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
 import WebView from 'react-native-webview';
 import { getRoute, updateRoute } from '../../src/firebase/routes';
@@ -8,6 +9,9 @@ import { loadCachedRoutes } from '../../src/utils/routeCache';
 import { carForRoute, estimateFuelCost, formatYen, FuelCostEstimate } from '../../src/utils/carMetrics';
 import { checkSegmentsForRoute } from '../../src/firebase/segments';
 import { SegmentResult, formatSegmentResult, isSameAsBest } from '../../src/utils/segmentResults';
+import { RoutePhoto, albumPhotosForRoute, mergeRoutePhotos, positionAt, PHOTO_WINDOW_MS } from '../../src/utils/routePhotos';
+import { devicePhotosBetween, hasMediaAccess, requestMediaAccess } from '../../src/utils/galleryScan';
+import { Landmark } from '../../src/types';
 import { saveLandmark, getUserLandmarks, recordVisit, recordVisitOnly } from '../../src/firebase/landmarks';
 import { Route, TrackingMode } from '../../src/types';
 import { useAuthStore } from '../../src/store/authStore';
@@ -43,6 +47,8 @@ const MAP_HTML = `<!DOCTYPE html>
     .pin-lm{display:flex;flex-direction:column;align-items:center;cursor:pointer}
     .pin-lm-dot{width:28px;height:28px;background:#f59e0b;border:2.5px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;box-shadow:0 2px 6px rgba(0,0,0,0.3)}
     .pin-lm-fuel{background:#16a34a}
+    .pin-photo{width:26px;height:26px;background:#fff;border:2px solid #f97316;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 2px 6px rgba(0,0,0,0.35);position:relative}
+    .pin-photo-n{position:absolute;top:-7px;right:-9px;background:#f97316;color:#fff;font-size:9px;font-weight:700;border-radius:8px;padding:0 4px;border:1.5px solid #fff}
     .pin-lm-label{background:rgba(255,255,255,0.95);color:#1f2937;font-size:9px;font-weight:600;padding:1px 5px;border-radius:6px;margin-top:1px;white-space:nowrap;max-width:80px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 3px rgba(0,0,0,0.15)}
   </style>
 </head>
@@ -122,6 +128,20 @@ window.setStopCandidates = function(stops) {
   });
 };
 
+var photoMarkers = [];
+window.setPhotos = function(photos) {
+  photoMarkers.forEach(function(m){map.removeLayer(m);});
+  photoMarkers = [];
+  photos.forEach(function(p){
+    var html = '<div class="pin-photo">📷' + (p.n > 1 ? '<span class="pin-photo-n">' + p.n + '</span>' : '') + '</div>';
+    var icon = L.divIcon({html:html,className:'',iconSize:[26,26],iconAnchor:[13,13]});
+    var m = L.marker([p.lat,p.lng],{icon:icon,zIndexOffset:500}).addTo(map);
+    m.on('click',function(){ window.ReactNativeWebView.postMessage(JSON.stringify({type:'tapPhoto',i:p.i})); });
+    photoMarkers.push(m);
+  });
+};
+window.focusPoint = function(lat,lng){ map.setView([lat,lng], Math.max(map.getZoom(), 15)); };
+
 window.startPlayback = function(points) {
   playbackPoints = points;
   if(endMarker){ endMarker.remove(); endMarker=null; }
@@ -200,6 +220,13 @@ export default function RouteDetailScreen() {
   const [fuelReload, setFuelReload] = useState(0);
   // このルートが通った区間のタイム（Web の「⏱ 区間」で登録した区間）
   const [segResults, setSegResults] = useState<SegmentResult[]>([]);
+  // このドライブ中に撮った写真（スポットのアルバム＋スマホの写真）
+  const [allLandmarks, setAllLandmarks] = useState<Landmark[] | null>(null);
+  const [mediaGranted, setMediaGranted] = useState<boolean | null>(null);
+  const [routePhotos, setRoutePhotos] = useState<RoutePhoto[]>([]);
+  const [photoViewer, setPhotoViewer] = useState<number | null>(null);
+  const photoMarkersRef = useRef('[]');
+  const { width: screenW, height: screenH } = useWindowDimensions();
 
   useEffect(() => {
     if (!id) return;
@@ -244,6 +271,7 @@ export default function RouteDetailScreen() {
     if (!route || !user) return;
     const stops = detectStops(route.points);
     getUserLandmarks(user.uid).then(landmarks => {
+      setAllLandmarks(landmarks);
       // 停車候補（未登録スポット）
       if (stops.length > 0) {
         const { unmatchedStops } = matchStopsToLandmarks(stops, landmarks);
@@ -260,8 +288,50 @@ export default function RouteDetailScreen() {
     }).catch(() => {});
   }, [route, user]);
 
+  useEffect(() => { hasMediaAccess().then(setMediaGranted); }, []);
+
+  useEffect(() => {
+    if (!route || route.points.length === 0 || !allLandmarks) return;
+    let alive = true;
+    (async () => {
+      const album = albumPhotosForRoute(route.points, allLandmarks);
+      let device: RoutePhoto[] = [];
+      if (mediaGranted) {
+        const from = route.points[0].timestamp - PHOTO_WINDOW_MS;
+        const to = route.points[route.points.length - 1].timestamp + PHOTO_WINDOW_MS;
+        const found = await devicePhotosBetween(from, to).catch(() => []);
+        device = found.flatMap(d => {
+          // 写真の位置情報 → 無ければ撮影時刻のルート上の位置
+          const pos = d.lat != null && d.lng != null ? { lat: d.lat, lng: d.lng } : positionAt(route.points, d.takenAt);
+          return pos ? [{ key: `d:${d.id}`, url: d.uri, thumb: d.uri, takenAt: d.takenAt, lat: pos.lat, lng: pos.lng, source: 'device' as const, sourceId: d.id }] : [];
+        });
+      }
+      if (alive) setRoutePhotos(mergeRoutePhotos(album, device));
+    })();
+    return () => { alive = false; };
+  }, [route?.id, route?.points.length, allLandmarks, mediaGranted]);
+
+  // 地図に写真のピン（同じ場所の写真はまとめる）
+  useEffect(() => {
+    const groups: { lat: number; lng: number; i: number; n: number }[] = [];
+    routePhotos.forEach((p, i) => {
+      const g = groups.find(x => Math.abs(x.lat - p.lat) < 0.0004 && Math.abs(x.lng - p.lng) < 0.0005);
+      if (g) g.n++; else groups.push({ lat: p.lat, lng: p.lng, i, n: 1 });
+    });
+    photoMarkersRef.current = JSON.stringify(groups);
+    if (initialized.current) webviewRef.current?.injectJavaScript(`window.setPhotos(${photoMarkersRef.current});true;`);
+  }, [routePhotos]);
+
+  const openPhoto = (i: number) => {
+    const p = routePhotos[i];
+    if (!p) return;
+    setPhotoViewer(i);
+    webviewRef.current?.injectJavaScript(`window.focusPoint(${p.lat},${p.lng});true;`);
+  };
+
   const handleLoad = () => {
     initialized.current = true;
+    if (photoMarkersRef.current !== '[]') webviewRef.current?.injectJavaScript(`window.setPhotos(${photoMarkersRef.current});true;`);
     if (!route) return; // route未着なら useEffect([route]) が後で送る
     const pts = JSON.stringify(route.points);
     webviewRef.current?.injectJavaScript(`window.initRoute(${pts});true;`);
@@ -294,6 +364,8 @@ export default function RouteDetailScreen() {
           .catch(() => {});
       } else if (msg.type === 'tapLandmark' && msg.category === 'ガソリンスタンド' && route) {
         openFuelModal(msg);
+      } else if (msg.type === 'tapPhoto' && typeof msg.i === 'number') {
+        setPhotoViewer(msg.i);
       }
     } catch {}
   };
@@ -567,6 +639,67 @@ export default function RouteDetailScreen() {
           </View>
         )}
 
+        {(routePhotos.length > 0 || mediaGranted === false) && (
+          <View style={styles.photoBox}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: routePhotos.length > 0 ? 8 : 0 }}>
+              <Text style={[styles.segTitle, { flex: 1, marginBottom: 0 }]}>📸 このドライブの写真{routePhotos.length > 0 ? `（${routePhotos.length}枚）` : ''}</Text>
+              {mediaGranted === false && (
+                <TouchableOpacity onPress={async () => { const a = await requestMediaAccess().catch(() => 'denied'); setMediaGranted(a !== 'denied'); }}>
+                  <Text style={{ color: '#4fc3f7', fontSize: 12 }}>スマホの写真も表示</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+            {routePhotos.length > 0 && (
+              <FlatList
+                horizontal
+                data={routePhotos}
+                keyExtractor={p => p.key}
+                showsHorizontalScrollIndicator={false}
+                initialNumToRender={8}
+                renderItem={({ item, index }) => (
+                  <TouchableOpacity onPress={() => openPhoto(index)} activeOpacity={0.8} style={{ marginRight: 6 }}>
+                    <Image source={{ uri: item.thumb }} style={styles.photoThumb} contentFit="cover" cachePolicy="memory-disk" recyclingKey={item.key} />
+                    <Text style={styles.photoTime}>{new Date(item.takenAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}</Text>
+                  </TouchableOpacity>
+                )}
+              />
+            )}
+          </View>
+        )}
+
+        <Modal visible={photoViewer != null} animationType="fade" onRequestClose={() => setPhotoViewer(null)}>
+          <View style={{ flex: 1, backgroundColor: '#000' }}>
+            {photoViewer != null && routePhotos[photoViewer] && (
+              <>
+                <FlatList
+                  data={routePhotos}
+                  horizontal
+                  pagingEnabled
+                  initialScrollIndex={photoViewer}
+                  getItemLayout={(_, i) => ({ length: screenW, offset: screenW * i, index: i })}
+                  keyExtractor={p => p.key}
+                  showsHorizontalScrollIndicator={false}
+                  onMomentumScrollEnd={e => setPhotoViewer(Math.round(e.nativeEvent.contentOffset.x / screenW))}
+                  renderItem={({ item }) => (
+                    <Image source={{ uri: item.url }} placeholder={item.thumb !== item.url ? { uri: item.thumb } : undefined} placeholderContentFit="contain"
+                      style={{ width: screenW, height: screenH }} contentFit="contain" cachePolicy="memory-disk" />
+                  )}
+                />
+                <View style={styles.viewerTop}>
+                  <Text style={styles.viewerText} numberOfLines={1}>
+                    {new Date(routePhotos[photoViewer].takenAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    {routePhotos[photoViewer].spotName ? `  ⭐ ${routePhotos[photoViewer].spotName}` : ''}
+                    {'  '}{photoViewer + 1} / {routePhotos.length}
+                  </Text>
+                  <TouchableOpacity onPress={() => setPhotoViewer(null)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                    <Text style={[styles.viewerText, { fontSize: 22 }]}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        </Modal>
+
         {playback ? (
           <View style={styles.playbackRow}>
             <Text style={styles.playbackInfo}>
@@ -820,6 +953,11 @@ const styles = StyleSheet.create({
   segTitle: { color: '#aaa', fontSize: 12, fontWeight: 'bold', marginBottom: 4 },
   segLine: { color: '#cbd5e1', fontSize: 13, lineHeight: 20 },
   segLineBest: { color: '#ffd54f', fontWeight: '700' },
+  photoBox: { backgroundColor: '#16213e', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginTop: -6, marginBottom: 14 },
+  photoThumb: { width: 72, height: 72, borderRadius: 8, backgroundColor: '#0f3460' },
+  photoTime: { color: '#888', fontSize: 10, textAlign: 'center', marginTop: 2 },
+  viewerTop: { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: 48, paddingHorizontal: 18, paddingBottom: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
+  viewerText: { color: '#fff', fontSize: 14, flexShrink: 1 },
   metric: { alignItems: 'center' },
   metricVal: { color: '#4fc3f7', fontSize: 22, fontWeight: 'bold' },
   metricLbl: { color: '#888', fontSize: 11, marginTop: 2 },

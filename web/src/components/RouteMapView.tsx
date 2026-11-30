@@ -1,5 +1,5 @@
 import { Fragment, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { GoogleMap, Polyline, Marker, InfoWindow, Circle } from '@react-google-maps/api';
+import { GoogleMap, Polyline, Marker, InfoWindow, Circle, OverlayViewF, OVERLAY_MOUSE_TARGET } from '@react-google-maps/api';
 import { getUserLandmarks, saveLandmark, updateRoutePoints, restoreRoutePoints, addFuelLog, getUserCars, saveRouteChunked, thumbOf } from '../firebase/data';
 import type { Route, Landmark, TagDef, TrackPoint, Car, TrackingMode } from '../firebase/data';
 import type { MapSettings } from './SettingsPanel';
@@ -13,6 +13,7 @@ import ElevationProfile, { hasElevationData } from './ElevationProfile';
 import DensityOverlay from './DensityOverlay';
 import { formatYen, fuelCostTitle, type FuelCostEstimate } from '../utils/carMetrics';
 import type { SegmentOverlay } from './SegmentsPanel';
+import { albumPhotosForRoute } from '../utils/routePhotos';
 
 function haversineKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const R = 6371;
@@ -204,6 +205,9 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
     const [sectionCandidates, setSectionCandidates] = useState<{ a: number; b: number; routes: [number, number][][] } | null>(null);
     // 標高プロファイル
     const [showElev, setShowElev] = useState(false);
+    // ルートの写真（このドライブ中に撮ったアルバムの写真）
+    const [showPhotos, setShowPhotos] = useState(true);
+    const [photoViewer, setPhotoViewer] = useState<number | null>(null);
     const [elevIdx, setElevIdx] = useState<number | null>(null);
     // 全ルート表示時のスポットマーカー表示切替（設定はブラウザに保存）
     const [showSpotsAllMode, setShowSpotsAllMode] = useState(() => localStorage.getItem('palogp_allmode_spots') !== '0');
@@ -263,6 +267,7 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
       setHasUndo(false); setSectionMode(false); setSectionStart(null); setSectionCandidates(null);
       setExtendMode(false); setVisitMode(false); setExtendFrom('auto');
       setShowElev(false); setElevIdx(null); setUnresolvedGaps([]);
+      setPhotoViewer(null);
       prevEditPointsRef.current = [];
     }, [route?.id]);
 
@@ -967,6 +972,32 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
     // 下書き（作成中）は保存前なので出さない
     const fuelEstimate = route && !draft && fuelCostOf ? fuelCostOf(route) : null;
 
+    // このドライブ中に撮った写真（スポットのアルバムから）。同じ場所の写真は1つのマーカーにまとめる
+    const routePhotos = useMemo(
+      () => (route && !isAllMode && !draft ? albumPhotosForRoute(route.points, landmarks) : []),
+      [route, isAllMode, draft, landmarks]
+    );
+    const photoGroups = useMemo(() => {
+      const groups: { lat: number; lng: number; first: number; count: number; thumb: string }[] = [];
+      routePhotos.forEach((p, i) => {
+        const g = groups.find(x => Math.abs(x.lat - p.lat) < 0.0004 && Math.abs(x.lng - p.lng) < 0.0005);
+        if (g) g.count++;
+        else groups.push({ lat: p.lat, lng: p.lng, first: i, count: 1, thumb: p.thumb });
+      });
+      return groups;
+    }, [routePhotos]);
+    const viewerPhoto = photoViewer != null ? routePhotos[photoViewer] : null;
+    useEffect(() => {
+      if (photoViewer == null) return;
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') setPhotoViewer(null);
+        else if (e.key === 'ArrowLeft') setPhotoViewer(v => (v == null ? v : Math.max(0, v - 1)));
+        else if (e.key === 'ArrowRight') setPhotoViewer(v => (v == null ? v : Math.min(routePhotos.length - 1, v + 1)));
+      };
+      window.addEventListener('keydown', onKey);
+      return () => window.removeEventListener('keydown', onKey);
+    }, [photoViewer, routePhotos.length]);
+
     const displayed = useMemo(
       () => route ? (playback ? route.points.slice(0, playIndex + 1) : route.points) : [],
       [route, playback, playIndex]
@@ -1020,6 +1051,31 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
           <div style={{ position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 1000, background: 'rgba(124,58,237,0.95)', color: '#fff', padding: '6px 8px 6px 16px', borderRadius: 20, fontSize: 13, fontWeight: 600, boxShadow: '0 2px 8px rgba(0,0,0,0.2)', display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}>
             ✨ {highlightPaths.label}
             <button onClick={onClearHighlight} title="表示を消す" style={{ background: 'rgba(255,255,255,0.25)', border: 'none', color: '#fff', borderRadius: 12, width: 24, height: 24, cursor: 'pointer', fontSize: 12 }}>✕</button>
+          </div>
+        )}
+        {viewerPhoto && photoViewer != null && (
+          <div onClick={() => setPhotoViewer(null)} style={{ position: 'fixed', inset: 0, zIndex: 4000, background: 'rgba(0,0,0,0.92)', display: 'flex', flexDirection: 'column' }}>
+            <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 18px', color: '#fff', fontSize: 13 }}>
+              <span style={{ fontWeight: 700 }}>📸 {route?.name || 'このドライブ'}</span>
+              <span style={{ opacity: 0.85 }}>{new Date(viewerPhoto.takenAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+              {viewerPhoto.spotName && <span style={{ opacity: 0.85 }}>⭐ {viewerPhoto.spotName}</span>}
+              <span style={{ opacity: 0.6 }}>{photoViewer + 1} / {routePhotos.length}</span>
+              <span style={{ flex: 1 }} />
+              <button onClick={() => setPhotoViewer(null)} title="閉じる（Esc）" style={{ background: 'rgba(255,255,255,0.12)', border: 'none', color: '#fff', borderRadius: 6, padding: '6px 12px', fontSize: 18, cursor: 'pointer' }}>✕</button>
+            </div>
+            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', minHeight: 0 }}>
+              <img key={viewerPhoto.key} src={viewerPhoto.url} onClick={e => e.stopPropagation()}
+                style={{ maxWidth: '92vw', maxHeight: '100%', objectFit: 'contain', backgroundImage: `url("${viewerPhoto.thumb}")`, backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center' }} />
+              {photoViewer > 0 && (
+                <button onClick={e => { e.stopPropagation(); setPhotoViewer(photoViewer - 1); }} title="前へ（←）"
+                  style={{ position: 'absolute', left: 16, top: '50%', transform: 'translateY(-50%)', width: 48, height: 64, background: 'rgba(255,255,255,0.12)', border: 'none', color: '#fff', fontSize: 36, borderRadius: 8, cursor: 'pointer' }}>‹</button>
+              )}
+              {photoViewer < routePhotos.length - 1 && (
+                <button onClick={e => { e.stopPropagation(); setPhotoViewer(photoViewer + 1); }} title="次へ（→）"
+                  style={{ position: 'absolute', right: 16, top: '50%', transform: 'translateY(-50%)', width: 48, height: 64, background: 'rgba(255,255,255,0.12)', border: 'none', color: '#fff', fontSize: 36, borderRadius: 8, cursor: 'pointer' }}>›</button>
+              )}
+            </div>
+            <div style={{ height: 16 }} />
           </div>
         )}
         {pinDragMode && (
@@ -1273,6 +1329,25 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
               }}
               onClick={() => applySectionGeometry(sectionCandidates.a, sectionCandidates.b, rc)}
             />
+          ))}
+          {showPhotos && !editMode && photoGroups.map(g => (
+            <OverlayViewF
+              key={`ph-${g.first}`}
+              position={{ lat: g.lat, lng: g.lng }}
+              mapPaneName={OVERLAY_MOUSE_TARGET}
+              getPixelPositionOffset={(w, h) => ({ x: -w / 2, y: -h / 2 })}
+            >
+              <div
+                onClick={e => { e.stopPropagation(); setPhotoViewer(g.first); }}
+                title={g.count > 1 ? `写真 ${g.count}枚` : '写真'}
+                style={{ position: 'relative', cursor: 'zoom-in' }}
+              >
+                <img src={g.thumb} style={{ width: 42, height: 42, borderRadius: 8, border: '2px solid #fff', boxShadow: '0 2px 6px rgba(0,0,0,0.35)', objectFit: 'cover', display: 'block' }} />
+                {g.count > 1 && (
+                  <span style={{ position: 'absolute', top: -6, right: -6, background: '#f97316', color: '#fff', fontSize: 10, fontWeight: 700, borderRadius: 9, padding: '1px 5px', border: '1.5px solid #fff' }}>{g.count}</span>
+                )}
+              </div>
+            </OverlayViewF>
           ))}
           {highlightPaths?.paths.map((path, i) => (
             <Polyline key={`hl-${highlightPaths.key}-${i}`} path={path} options={{ strokeColor: '#7c3aed', strokeWeight: Math.max(3, lineWidth - 1), strokeOpacity: 0.9, zIndex: 35, clickable: false }} />
@@ -1536,6 +1611,10 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
                 <button className="btn-primary" style={{ padding:'7px 16px', fontSize:13 }} onClick={() => { setPlayIndex(0); setPlayback(true); }}>▶ 再生</button>
                 {hasElevationData(route.points) && (
                   <button onClick={() => setShowElev(e => !e)} style={{ padding:'7px 12px', fontSize:13, background: showElev ? '#eff6ff' : '#f3f4f6', border: showElev ? '1.5px solid #2563eb' : '1.5px solid #e8eaed', borderRadius:6, cursor:'pointer', color: showElev ? '#2563eb' : '#374151', fontWeight:500 }}>⛰ 標高</button>
+                )}
+                {routePhotos.length > 0 && (
+                  <button onClick={() => setShowPhotos(v => !v)} title="このドライブ中に撮った写真（スポットのアルバムから）を地図に表示"
+                    style={{ padding:'7px 12px', fontSize:13, background: showPhotos ? '#fff7ed' : '#f3f4f6', border: showPhotos ? '1.5px solid #f97316' : '1.5px solid #e8eaed', borderRadius:6, cursor:'pointer', color: showPhotos ? '#c2410c' : '#374151', fontWeight:500 }}>📸 写真 {routePhotos.length}</button>
                 )}
                 <button
                   onClick={() => setVisitMode(m => !m)}
