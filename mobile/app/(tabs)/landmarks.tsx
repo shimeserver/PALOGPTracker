@@ -16,6 +16,7 @@ import { Landmark } from '../../src/types';
 import { deleteDoc, doc } from 'firebase/firestore';
 import { db } from '../../src/firebase/config';
 import HelpModal from '../../src/components/HelpModal';
+import PhotoImportModal from '../../src/components/PhotoImportModal';
 import { useUiStore } from '../../src/store/uiStore';
 import { SPOT_CATEGORIES, categorizeByName } from '../../src/utils/spotCategory';
 import { fetchNearbyPois, NearbyPoi } from '../../src/utils/nearbyPoi';
@@ -26,6 +27,7 @@ const LANDMARKS_HELP = [
   { q: '🪄 自動分類とは？', a: '名前からコンビニ・ガソリンスタンド・SA/PAを判定して一括でカテゴリを付けます。手動で設定したカテゴリは変更しません。' },
   { q: '来訪回数を増やすには？', a: 'スポット詳細画面の「来訪を記録」ボタンを押すと来訪回数が増えます。' },
   { q: 'スポットを削除するには？', a: 'リスト右のゴミ箱アイコンをタップすると削除できます。' },
+  { q: '📷 写真をアルバムに取り込むとは？', a: 'スマホのギャラリーの写真を撮影場所で判定し、近くのスポットのアルバムに振り分けて取り込みます。取り込む前に確認でき、チェックを外した写真は次回から表示しません。' },
 ];
 
 const CATEGORIES = SPOT_CATEGORIES;
@@ -45,6 +47,7 @@ export default function LandmarksScreen() {
   const [saving, setSaving] = useState(false);
   const [nearbyPois, setNearbyPois] = useState<NearbyPoi[]>([]);
   const [autoCategorizing, setAutoCategorizing] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const { helpTarget, setHelpTarget } = useUiStore();
   const showHelp = helpTarget === 'landmarks';
 
@@ -170,7 +173,12 @@ export default function LandmarksScreen() {
   const renderItem = ({ item }: { item: Landmark }) => (
     <TouchableOpacity style={styles.card} onPress={() => router.push(`/landmark/${item.id}`)}>
       {item.photos.length > 0 && (
-        <Image source={{ uri: item.photos[0].url }} style={styles.cardPhoto} cachePolicy="memory-disk" />
+        <View>
+          <Image source={{ uri: item.photos[0].url }} style={styles.cardPhoto} cachePolicy="memory-disk" />
+          {item.photos.length > 1 && (
+            <View style={styles.photoCount}><Text style={styles.photoCountText}>📷 {item.photos.length}</Text></View>
+          )}
+        </View>
       )}
       <View style={styles.cardBody}>
         <View style={styles.cardHeader}>
@@ -205,9 +213,23 @@ export default function LandmarksScreen() {
   return (
     <View style={styles.container}>
       <HelpModal visible={showHelp} onClose={() => setHelpTarget(null)} title="スポット画面の使い方" items={LANDMARKS_HELP} />
-      <TouchableOpacity style={styles.addButton} onPress={openAddModal}>
-        <Text style={styles.addButtonText}>＋ 現在地にスポットを追加</Text>
-      </TouchableOpacity>
+      <View style={styles.topButtons}>
+        <TouchableOpacity style={[styles.addButton, { flex: 1, margin: 0 }]} onPress={openAddModal}>
+          <Text style={styles.addButtonText}>＋ 現在地にスポットを追加</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.importButton} onPress={() => setShowImport(true)} disabled={landmarks.length === 0}>
+          <Text style={styles.importButtonText}>📷 写真を取り込む</Text>
+        </TouchableOpacity>
+      </View>
+      {user && (
+        <PhotoImportModal
+          visible={showImport}
+          onClose={() => setShowImport(false)}
+          userId={user.uid}
+          landmarks={landmarks}
+          onImported={(id, added) => setLandmarks(prev => prev.map(l => l.id === id ? { ...l, photos: [...l.photos, ...added] } : l))}
+        />
+      )}
 
       {/* ソートバー */}
       <View style={styles.sortBar}>
@@ -337,6 +359,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#2563eb', margin: 16, borderRadius: 10, padding: 14, alignItems: 'center',
   },
   addButtonText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  topButtons: { flexDirection: 'row', gap: 8, margin: 16 },
+  importButton: { backgroundColor: '#fff', borderRadius: 10, paddingHorizontal: 12, justifyContent: 'center', borderWidth: 1.5, borderColor: '#bfdbfe' },
+  importButtonText: { color: '#2563eb', fontSize: 13, fontWeight: '600' },
+  photoCount: { position: 'absolute', right: 8, bottom: 8, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
+  photoCountText: { color: '#fff', fontSize: 11, fontWeight: '600' },
   card: { backgroundColor: '#fff', borderRadius: 12, marginBottom: 10, overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 2 },
   cardPhoto: { width: '100%', height: 140 },
   cardBody: { padding: 14 },

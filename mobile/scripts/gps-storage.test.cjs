@@ -545,3 +545,26 @@ test('fuel cost estimate: distance / avg km/L x price at route time', () => {
   assert.equal(m.carForRoute({ ...r, tags: [] }, [car], tags).assumed, true);
   assert.equal(m.carForRoute({ ...r, mode: 'walk' }, [car], tags), null);
 });
+
+test('photo album: photos go to the nearest spot within its radius; imported/skipped are excluded', () => {
+  const m = environment().load('utils/photoAlbum.ts');
+  const off = (lat, lng, dx, dy) => ({ lat: lat + dy / 110574, lng: lng + dx / (111320 * Math.cos(lat * Math.PI / 180)) });
+  const pa = { id: 'pa', name: '大黒PA', category: 'SA/PA', lat: 35.46, lng: 139.68, photos: [{ sourceId: 'old' }] };
+  const cafe = { id: 'cafe', name: 'カフェ', category: 'カフェ', lat: 35.46, lng: 139.6845 }; // 約400m東
+  const photo = (id, dx, t) => ({ id, uri: 'file:///' + id, takenAt: t, width: 4000, height: 3000, ...off(35.46, 139.68, dx, 0) });
+  const photos = [
+    photo('p1', 50, 1), photo('p2', -350, 2), // PA（半径400m）の中（p2は西側）
+    photo('p3', 380, 3),                      // PAの380m・カフェの約30m → 半径比でカフェ
+    photo('old', 10, 4),                      // 取り込み済み
+    photo('skip', 20, 5),                     // スキップ済み
+    photo('far', 2000, 6),                    // どこにも入らない
+  ];
+  const exclude = m.importedSourceIds([pa, cafe]);
+  exclude.add('skip');
+  const groups = m.matchPhotosToSpots(photos, [pa, cafe], exclude);
+  assert.deepEqual(groups.map(g => [g.spot.id, g.photos.map(p => p.id)]), [['pa', ['p2', 'p1']], ['cafe', ['p3']]]);
+  assert.equal(m.spotRadiusM('コンビニ'), 200);
+  assert.deepEqual(m.resizeTarget(4000, 3000), { width: 1600 });
+  assert.deepEqual(m.resizeTarget(3000, 4000), { height: 1600 });
+  assert.equal(m.resizeTarget(1200, 900), null);
+});

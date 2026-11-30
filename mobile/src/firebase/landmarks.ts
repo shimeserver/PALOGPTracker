@@ -1,10 +1,13 @@
 import {
   collection, addDoc, getDocs, doc, updateDoc,
-  query, where, Timestamp, increment, setDoc
+  query, where, Timestamp, increment, setDoc, arrayUnion, arrayRemove
 } from 'firebase/firestore';
-import { db } from './config';
-import { Landmark, Visit } from '../../src/types';
+import { ref, deleteObject } from 'firebase/storage';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { db, storage } from './config';
+import { Landmark, LandmarkPhoto, Visit } from '../../src/types';
 import { uploadLocalFileToStorage } from './storageUpload';
+import { resizeTarget } from '../utils/photoAlbum';
 
 // ランドマーク保存
 export async function saveLandmark(landmark: Omit<Landmark, 'id'>): Promise<string> {
@@ -76,6 +79,39 @@ export async function uploadLandmarkPhoto(
   const storagePath = `landmarks/${userId}/${landmarkId}/${filename}`;
   const url = await uploadLocalFileToStorage(localUri, storagePath);
   return { url, storagePath };
+}
+
+// ギャラリーの写真をアルバムに取り込む: 長辺1600pxに縮小してからアップロード（元写真は数MBあるため）
+export async function uploadAlbumPhoto(
+  userId: string,
+  landmarkId: string,
+  src: { uri: string; width: number; height: number; takenAt: number; sourceId: string },
+): Promise<LandmarkPhoto> {
+  let uploadUri = src.uri;
+  const target = resizeTarget(src.width, src.height);
+  const ctx = ImageManipulator.manipulate(src.uri);
+  try {
+    if (target) ctx.resize(target);
+    const img = await ctx.renderAsync();
+    const saved = await img.saveAsync({ compress: 0.85, format: SaveFormat.JPEG });
+    uploadUri = saved.uri;
+  } finally {
+    ctx.release();
+  }
+  const storagePath = `landmarks/${userId}/${landmarkId}/${src.takenAt}_${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const url = await uploadLocalFileToStorage(uploadUri, storagePath);
+  return { url, storagePath, takenAt: src.takenAt, sourceId: src.sourceId };
+}
+
+// 写真の追加・削除は配列の差分で書く（Web と同時に編集しても他の写真を消さない）
+export async function addLandmarkPhotos(landmarkId: string, photos: LandmarkPhoto[]): Promise<void> {
+  if (photos.length === 0) return;
+  await updateDoc(doc(db, 'landmarks', landmarkId), { photos: arrayUnion(...photos) });
+}
+
+export async function removeLandmarkPhoto(landmarkId: string, photo: LandmarkPhoto): Promise<void> {
+  await updateDoc(doc(db, 'landmarks', landmarkId), { photos: arrayRemove(photo) });
+  if (photo.storagePath) await deleteObject(ref(storage, photo.storagePath)).catch(() => {});
 }
 
 // ランドマーク更新（写真追加等）

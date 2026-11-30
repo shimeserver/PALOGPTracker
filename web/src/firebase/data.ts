@@ -1,8 +1,8 @@
 import {
   collection, getDocs, query, where, Timestamp, doc, getDoc, deleteDoc, updateDoc, addDoc,
-  orderBy, writeBatch, deleteField
+  orderBy, writeBatch, deleteField, arrayRemove
 } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from './config';
 
 // --- 愛車 ---
@@ -74,7 +74,7 @@ export interface Route {
 export interface TagDef {
   id?: string; userId: string; name: string; color: string;
 }
-export interface LandmarkPhoto { url: string; storagePath: string; takenAt: number; }
+export interface LandmarkPhoto { url: string; storagePath: string; takenAt: number; sourceId?: string; } // sourceId: スマホのギャラリーから取り込んだ写真の端末内ID
 export interface Landmark {
   id?: string; userId: string; name: string; category: string;
   lat: number; lng: number; description: string; photos: LandmarkPhoto[];
@@ -485,6 +485,12 @@ export async function uploadLandmarkPhoto(
   await uploadBytes(storageRef, file);
   const url = await getDownloadURL(storageRef);
   return { url, storagePath: path, takenAt: Date.now() };
+}
+
+// アルバムから写真を1枚削除（配列の差分で書くので、スマホからの同時取り込みを消さない）
+export async function removeLandmarkPhoto(landmarkId: string, photo: LandmarkPhoto): Promise<void> {
+  await updateDoc(doc(db, 'landmarks', landmarkId), { photos: arrayRemove(photo) });
+  if (photo.storagePath) await deleteObject(ref(storage, photo.storagePath)).catch(() => {});
 }
 
 // img→canvasでGoogleURLをBlobに変換（fetchのCORS回避用）

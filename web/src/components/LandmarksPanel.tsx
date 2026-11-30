@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getUserLandmarks, getVisits, deleteLandmark, updateLandmark, mergeLandmarks, deleteVisit, persistLandmarkPhoto, PHOTO_PERSIST_HELP, uploadLandmarkPhoto } from '../firebase/data';
 import { resizeImage } from '../utils/imageResize';
+import SpotAlbum from './SpotAlbum';
 import { categorizeByName, placeTypeToCategory, SPOT_CATEGORIES } from '../utils/spotCategory';
 import type { Landmark, LandmarkPhoto, Visit } from '../firebase/data';
 
@@ -776,6 +777,14 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
               </div>
             )}
           </div>
+
+          <SpotAlbum
+            landmark={selected}
+            onChange={photos => {
+              setLandmarks(prev => prev.map(x => x.id === selected.id ? { ...x, photos } : x));
+              setSelected(prev => (prev && prev.id === selected.id) ? { ...prev, photos } : prev);
+            }}
+          />
 
           <div style={{ padding: 16 }}>
             {/* 地図で確定ボタン */}

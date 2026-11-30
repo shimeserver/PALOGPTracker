@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Alert, ActivityIndicator, Modal, TextInput, FlatList,
+  Alert, ActivityIndicator, Modal, TextInput, FlatList, useWindowDimensions,
 } from 'react-native';
 import { Image } from 'expo-image';
 import WebView from 'react-native-webview';
@@ -9,10 +9,18 @@ import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams } from 'expo-router';
 import {
   getUserLandmarks, getVisits, recordVisit,
-  uploadLandmarkPhoto, updateLandmark,
+  uploadLandmarkPhoto, updateLandmark, removeLandmarkPhoto,
 } from '../../src/firebase/landmarks';
 import { useAuthStore } from '../../src/store/authStore';
-import { Landmark, Visit } from '../../src/types';
+import { Landmark, LandmarkPhoto, Visit } from '../../src/types';
+import PhotoImportModal from '../../src/components/PhotoImportModal';
+
+const ALBUM_PREVIEW = 30; // 最初に並べる枚数（多いと重いので「すべて見る」で全部）
+
+function dayKey(ms: number) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+}
 import { SPOT_CATEGORIES, categorizeByName } from '../../src/utils/spotCategory';
 
 // <script>ブロック内に埋め込むため、"</script>" によるスクリプト脱出とpopupへの
@@ -55,6 +63,30 @@ export default function LandmarkDetailScreen() {
   const [editName, setEditName] = useState('');
   const [editCategory, setEditCategory] = useState('その他');
   const [savingEdit, setSavingEdit] = useState(false);
+  // アルバム
+  const [showImport, setShowImport] = useState(false);
+  const [showAllPhotos, setShowAllPhotos] = useState(false);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const { width: screenW, height: screenH } = useWindowDimensions();
+
+  // アルバムは撮影日の新しい順（カバーは photos[0] のまま）
+  const album = useMemo(
+    () => [...(landmark?.photos ?? [])].sort((a, b) => (b.takenAt ?? 0) - (a.takenAt ?? 0)),
+    [landmark?.photos]
+  );
+  const albumDays = useMemo(() => {
+    const shown = showAllPhotos ? album : album.slice(0, ALBUM_PREVIEW);
+    const days: { key: string; items: { photo: LandmarkPhoto; index: number }[] }[] = [];
+    shown.forEach((photo, index) => {
+      const k = dayKey(photo.takenAt);
+      const last = days[days.length - 1];
+      if (last && last.key === k) last.items.push({ photo, index });
+      else days.push({ key: k, items: [{ photo, index }] });
+    });
+    return days;
+  }, [album, showAllPhotos]);
+  const tile = Math.floor((screenW - 40 - 8) / 3);
 
   const load = async () => {
     if (!id || !user) return;
@@ -119,6 +151,43 @@ export default function LandmarkDetailScreen() {
     }
   };
 
+  const handleSetCover = async (photo: LandmarkPhoto) => {
+    if (!id || !landmark || photoBusy) return;
+    setPhotoBusy(true);
+    try {
+      const photos = [photo, ...landmark.photos.filter(p => p !== photo)];
+      await updateLandmark(id, { photos });
+      setLandmark({ ...landmark, photos });
+    } catch (e: any) {
+      Alert.alert('エラー', e.message ?? '変更できませんでした');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleDeletePhoto = (photo: LandmarkPhoto) => {
+    if (!id || !landmark) return;
+    Alert.alert('写真を削除', 'この写真をアルバムから削除しますか？（スマホのギャラリーの元写真は消えません）', [
+      { text: 'キャンセル', style: 'cancel' },
+      {
+        text: '削除', style: 'destructive', onPress: async () => {
+          setPhotoBusy(true);
+          try {
+            await removeLandmarkPhoto(id, photo);
+            const photos = landmark.photos.filter(p => p !== photo);
+            setLandmark({ ...landmark, photos });
+            if (photos.length === 0) setViewerIndex(null);
+            else setViewerIndex(i => (i == null ? null : Math.min(i, photos.length - 1)));
+          } catch (e: any) {
+            Alert.alert('エラー', e.message ?? '削除できませんでした');
+          } finally {
+            setPhotoBusy(false);
+          }
+        },
+      },
+    ]);
+  };
+
   if (loading) return <View style={styles.center}><ActivityIndicator color="#4fc3f7" size="large" /></View>;
   if (!landmark) return <View style={styles.center}><Text style={styles.err}>見つかりません</Text></View>;
 
@@ -155,24 +224,99 @@ export default function LandmarkDetailScreen() {
         </View>
       ) : null}
 
-      {/* 写真 */}
+      {/* アルバム */}
       <View style={styles.section}>
         <View style={styles.sectionRow}>
-          <Text style={styles.sectionTitle}>写真</Text>
-          <TouchableOpacity onPress={handleAddPhoto}>
-            <Text style={styles.addLink}>＋ 追加</Text>
-          </TouchableOpacity>
+          <Text style={styles.sectionTitle}>アルバム{album.length > 0 ? `（${album.length}枚）` : ''}</Text>
+          <View style={{ flexDirection: 'row', gap: 16 }}>
+            <TouchableOpacity onPress={() => setShowImport(true)}>
+              <Text style={styles.addLink}>📷 ギャラリーから探す</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={handleAddPhoto}>
+              <Text style={styles.addLink}>＋ 追加</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {landmark.photos.length === 0 ? (
-            <Text style={styles.noData}>写真なし</Text>
-          ) : (
-            landmark.photos.map((p, i) => (
-              <Image key={i} source={{ uri: p.url }} style={styles.photo} cachePolicy="memory-disk" />
-            ))
-          )}
-        </ScrollView>
+        {album.length === 0 ? (
+          <Text style={styles.noData}>写真なし — 「ギャラリーから探す」で、ここで撮った写真をまとめて追加できます</Text>
+        ) : (
+          <>
+            {albumDays.map(day => (
+              <View key={day.key} style={{ marginBottom: 10 }}>
+                <Text style={styles.albumDay}>{day.key}（{day.items.length}枚）</Text>
+                <View style={styles.albumGrid}>
+                  {day.items.map(({ photo, index }) => (
+                    <TouchableOpacity key={photo.storagePath || photo.url} onPress={() => setViewerIndex(index)} activeOpacity={0.85}>
+                      <Image source={{ uri: photo.url }} style={{ width: tile, height: tile, borderRadius: 6 }} cachePolicy="memory-disk" contentFit="cover" />
+                      {photo === landmark.photos[0] && <Text style={styles.coverBadge}>カバー</Text>}
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            ))}
+            {album.length > ALBUM_PREVIEW && (
+              <TouchableOpacity onPress={() => setShowAllPhotos(v => !v)} style={{ paddingVertical: 8 }}>
+                <Text style={[styles.addLink, { textAlign: 'center' }]}>{showAllPhotos ? '閉じる' : `すべて見る（${album.length}枚）`}</Text>
+              </TouchableOpacity>
+            )}
+          </>
+        )}
       </View>
+
+      {user && (
+        <PhotoImportModal
+          visible={showImport}
+          onClose={() => setShowImport(false)}
+          userId={user.uid}
+          landmarks={[landmark]}
+          onlySpot={landmark}
+          onImported={(_lid, added) => setLandmark(prev => prev ? { ...prev, photos: [...prev.photos, ...added] } : prev)}
+        />
+      )}
+
+      {/* 写真ビューア（左右スワイプ） */}
+      <Modal visible={viewerIndex != null} animationType="fade" onRequestClose={() => setViewerIndex(null)}>
+        <View style={{ flex: 1, backgroundColor: '#000' }}>
+          {viewerIndex != null && album[viewerIndex] && (
+            <>
+              <FlatList
+                data={album}
+                horizontal
+                pagingEnabled
+                initialScrollIndex={viewerIndex}
+                getItemLayout={(_, i) => ({ length: screenW, offset: screenW * i, index: i })}
+                keyExtractor={p => p.storagePath || p.url}
+                showsHorizontalScrollIndicator={false}
+                onMomentumScrollEnd={e => setViewerIndex(Math.round(e.nativeEvent.contentOffset.x / screenW))}
+                renderItem={({ item }) => (
+                  <Image source={{ uri: item.url }} style={{ width: screenW, height: screenH }} contentFit="contain" cachePolicy="memory-disk" />
+                )}
+              />
+              <View style={styles.viewerTop}>
+                <Text style={styles.viewerText}>
+                  {new Date(album[viewerIndex].takenAt).toLocaleString('ja-JP', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                  {'  '}{viewerIndex + 1} / {album.length}
+                </Text>
+                <TouchableOpacity onPress={() => setViewerIndex(null)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                  <Text style={[styles.viewerText, { fontSize: 22 }]}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.viewerBottom}>
+                <TouchableOpacity
+                  disabled={photoBusy || album[viewerIndex] === landmark.photos[0]}
+                  onPress={() => handleSetCover(album[viewerIndex])}
+                  style={[styles.viewerBtn, (photoBusy || album[viewerIndex] === landmark.photos[0]) && { opacity: 0.4 }]}
+                >
+                  <Text style={styles.viewerBtnText}>{album[viewerIndex] === landmark.photos[0] ? '★ カバー' : '☆ カバーにする'}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity disabled={photoBusy} onPress={() => handleDeletePhoto(album[viewerIndex])} style={[styles.viewerBtn, photoBusy && { opacity: 0.4 }]}>
+                  <Text style={[styles.viewerBtnText, { color: '#fca5a5' }]}>🗑 削除</Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          )}
+        </View>
+      </Modal>
 
       {/* 来訪履歴 */}
       <View style={styles.section}>
@@ -273,7 +417,14 @@ const styles = StyleSheet.create({
   sectionTitle: { color: '#aaa', fontSize: 13, fontWeight: 'bold', textTransform: 'uppercase' },
   addLink: { color: '#4fc3f7', fontSize: 14 },
   description: { color: '#ccc', fontSize: 15, lineHeight: 22 },
-  photo: { width: 140, height: 140, borderRadius: 10, marginRight: 10 },
+  albumDay: { color: '#888', fontSize: 12, marginBottom: 6 },
+  albumGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  coverBadge: { position: 'absolute', left: 4, top: 4, backgroundColor: 'rgba(0,0,0,0.6)', color: '#ffd54f', fontSize: 10, fontWeight: '700', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
+  viewerTop: { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: 48, paddingHorizontal: 18, paddingBottom: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
+  viewerBottom: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingBottom: 36, paddingTop: 12, flexDirection: 'row', justifyContent: 'space-around', backgroundColor: 'rgba(0,0,0,0.45)' },
+  viewerText: { color: '#fff', fontSize: 14 },
+  viewerBtn: { paddingVertical: 10, paddingHorizontal: 18 },
+  viewerBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
   noData: { color: '#555', fontSize: 14 },
   visitRow: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#16213e' },
   visitDate: { color: '#ccc', fontSize: 14, fontWeight: 'bold' },
