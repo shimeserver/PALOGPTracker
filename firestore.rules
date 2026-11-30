@@ -65,6 +65,12 @@ service cloud.firestore {
       allow create: if isOwner(request.resource.data);
     }
 
+    // 区間タイムの区間定義（スタート/ゴール地点）
+    match /segments/{segmentId} {
+      allow read, update, delete: if isOwner(resource.data);
+      allow create: if isOwner(request.resource.data);
+    }
+
     // エラーレポート: 作成のみ（改ざん・覗き見不可。閲覧はFirebaseコンソールから）
     match /clientErrors/{errorId} {
       allow create: if signedIn();

@@ -10,6 +10,7 @@ import ActivityPanel from '../components/ActivityPanel';
 import PrefectureMapPanel from '../components/PrefectureMapPanel';
 import GapScanPanel from '../components/GapScanPanel';
 import StatsPanel from '../components/StatsPanel';
+import SegmentsPanel, { type SegmentOverlay } from '../components/SegmentsPanel';
 import { getUserRoutes, deleteRoute, getUserTags, hydrateRoutePoints, getUserCars, getFuelLogs } from '../firebase/data';
 import { routeFingerprint, getCachedPoints, putCachedPoints, deleteCachedPoints, clearPointsCache } from '../utils/pointsCache';
 import type { Route, TagDef, Car, FuelLog } from '../firebase/data';
@@ -18,7 +19,7 @@ import type { MapSettings } from '../components/SettingsPanel';
 import type { RouteMapViewHandle } from '../components/RouteMapView';
 import type { Landmark } from '../firebase/data';
 
-type Tab = 'routes' | 'landmarks';
+type Tab = 'routes' | 'landmarks' | 'segments';
 
 interface Props { user: User; }
 
@@ -47,6 +48,9 @@ export default function MainPage({ user }: Props) {
   const [activeCar, setActiveCar]           = useState<Car | null>(null);
   const [carWarning, setCarWarning]         = useState(false);
   const [mapRightClickCb, setMapPickCallback] = useState<((lat: number, lng: number, placeId?: string) => void) | null>(null);
+  const [mapPickHint, setMapPickHint] = useState<string | undefined>(undefined);
+  // 区間タイム: 地図に出す円とハイライト（区間タブを開いている間だけ表示）
+  const [segmentOverlay, setSegmentOverlay] = useState<SegmentOverlay | null>(null);
   // ルート新規作成の開始要求（値が変わるたびに地図側が作成モードに入る）
   const [createToken, setCreateToken] = useState(0);
   const [pinDragMode, setPinDragMode] = useState<{ id: string; originalLat: number; originalLng: number; onDragEnd: (lat: number, lng: number) => void } | null>(null);
@@ -157,9 +161,16 @@ export default function MainPage({ user }: Props) {
   };
 
   const startMapPickMode = (cb: (lat: number, lng: number, placeId?: string) => void) => {
+    setMapPickHint(undefined);
     setMapPickCallback(() => cb);
   };
-  const stopMapPickMode = () => setMapPickCallback(null);
+  const stopMapPickMode = useCallback(() => { setMapPickCallback(null); setMapPickHint(undefined); }, []);
+  // 区間タブ用: 案内文つきの地図クリック待ち
+  const startSegmentPick = useCallback((hint: string, cb: (lat: number, lng: number, placeId?: string) => void) => {
+    setMapPickHint(hint);
+    setMapPickCallback(() => cb);
+  }, []);
+  const showRouteOnMap = useCallback((r: Route) => { setSelectedRoute(r); setShowAllRoutes(false); }, []);
 
   const startPinDragMode = (id: string, originalLat: number, originalLng: number, onDragEnd: (lat: number, lng: number) => void) => {
     setPinDragMode({ id, originalLat, originalLng, onDragEnd });
@@ -197,6 +208,9 @@ export default function MainPage({ user }: Props) {
           </button>
           <button style={{ ...styles.tabBtn, ...(tab === 'landmarks' ? styles.tabBtnActive : {}) }} onClick={() => handleTabChange('landmarks')}>
             ⭐ スポット
+          </button>
+          <button style={{ ...styles.tabBtn, ...(tab === 'segments' ? styles.tabBtnActive : {}) }} onClick={() => handleTabChange('segments')}>
+            ⏱ 区間
           </button>
         </div>
 
@@ -266,6 +280,21 @@ export default function MainPage({ user }: Props) {
               activePinDragId={pinDragMode?.id ?? null}
             />
           </div>
+          <div style={{ display: tab === 'segments' ? 'flex' : 'none', flexDirection: 'column', height: '100%' }}>
+            <SegmentsPanel
+              userId={user.uid}
+              active={tab === 'segments'}
+              routes={routes}
+              cars={cars}
+              tags={tags}
+              startMapPick={startSegmentPick}
+              stopMapPick={stopMapPickMode}
+              onOverlay={setSegmentOverlay}
+              onShowRoute={showRouteOnMap}
+              onOpenRoute={r => { showRouteOnMap(r); handleTabChange('routes'); }}
+              getPlacesService={getPlacesService}
+            />
+          </div>
         </div>
       </div>
 
@@ -286,6 +315,8 @@ export default function MainPage({ user }: Props) {
           onRouteCreated={handleRouteCreated}
           fuelCostOf={fuelCostOf}
           onFuelLogged={reloadFuelLogs}
+          segmentOverlay={tab === 'segments' ? segmentOverlay : null}
+          mapPickHint={mapPickHint}
         />
       </div>
 
