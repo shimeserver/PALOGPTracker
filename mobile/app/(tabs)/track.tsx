@@ -3,7 +3,7 @@ import { useUiStore } from '../../src/store/uiStore';
 import { mapPreview } from '../../src/utils/mapPreview';
 import { View, Text, TouchableOpacity, StyleSheet, Alert, TextInput, Modal } from 'react-native';
 import WebView from 'react-native-webview';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import HelpModal from '../../src/components/HelpModal';
 import { useTrackingStore, loadRecovery, clearRecovery, RecoveryData } from '../../src/store/trackingStore';
 import { useAuthStore } from '../../src/store/authStore';
@@ -17,6 +17,10 @@ import { recordVisit } from '../../src/firebase/landmarks';
 import { detectStops, matchStopsToLandmarks } from '../../src/utils/visitDetection';
 import { checkSegmentsForRoute } from '../../src/firebase/segments';
 import { formatSegmentResult } from '../../src/utils/segmentResults';
+import { refreshRecordWidget } from '../../src/widget/widgetSync';
+
+// ホーム画面ウィジェットから届いた指示（同じ指示を2回処理しないよう、画面を作り直しても覚えておく）
+let lastWidgetAction = '';
 
 const TRACK_HELP = [
   { q: '記録を開始するには？', a: '「▶ 記録開始」ボタンをタップしてください。GPS取得が始まり、移動に合わせてポイントが記録されます。' },
@@ -295,6 +299,25 @@ export default function TrackScreen() {
       Alert.alert('エラー', error instanceof Error ? error.message : String(error));
     }
   };
+
+  // ホーム画面ウィジェットのボタン: 記録していなければ開始、記録中なら保存画面を開く
+  // （停止は誤タップで記録が切れないよう、いつもの保存画面で確定する）
+  const { widget, n: widgetNonce } = useLocalSearchParams<{ widget?: string; n?: string }>();
+  useEffect(() => {
+    if (!widget || !user) return;
+    const key = `${widget}:${widgetNonce ?? ''}`;
+    if (lastWidgetAction === key) return;
+    lastWidgetAction = key;
+    const st = useTrackingStore.getState();
+    if (widget === 'start' && !st.isTracking && st.currentPoints.length < 2 && !st.isSaving) {
+      void handleStart();
+    } else if (widget === 'stop' && (st.isTracking || st.currentPoints.length >= 2) && !st.isSaving) {
+      setShowNameModal(true);
+    }
+    // 何もしなかった時もリンクを新しくしておく（次のタップを受け付けるため）
+    void refreshRecordWidget();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [widget, widgetNonce, user]);
 
   const handleSave = async () => {
     setShowNameModal(false);
