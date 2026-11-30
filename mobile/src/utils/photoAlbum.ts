@@ -73,8 +73,20 @@ export function matchPhotosToSpots<S extends SpotLike>(photos: GeoPhoto[], spots
 
 // 長辺がこのサイズを超える写真だけ縮小する（Web 側の登録と同じ 1600px）
 export const ALBUM_MAX_EDGE = 1600;
-export function resizeTarget(width: number, height: number): { width?: number; height?: number } | null {
-  if (!(width > 0 && height > 0)) return { width: ALBUM_MAX_EDGE }; // サイズ不明なら幅で縮小
-  if (Math.max(width, height) <= ALBUM_MAX_EDGE) return null;
-  return width >= height ? { width: ALBUM_MAX_EDGE } : { height: ALBUM_MAX_EDGE };
+// 一覧・カード用のサムネイル（拡大表示以外はこちらを読むので通信量が1/5〜1/10になる）
+export const THUMB_MAX_EDGE = 640;
+
+export function fitTarget(width: number, height: number, maxEdge: number): { width?: number; height?: number } | null {
+  if (!(width > 0 && height > 0)) return { width: maxEdge }; // サイズ不明なら幅で縮小
+  if (Math.max(width, height) <= maxEdge) return null;
+  return width >= height ? { width: maxEdge } : { height: maxEdge };
+}
+
+export function resizeTarget(width: number, height: number) {
+  return fitTarget(width, height, ALBUM_MAX_EDGE);
+}
+
+// 一覧で使う画像（サムネイルがあればそちら）
+export function thumbOf(photo: { url: string; thumbUrl?: string }): string {
+  return photo.thumbUrl || photo.url;
 }

@@ -1,6 +1,6 @@
 import { Fragment, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { GoogleMap, Polyline, Marker, InfoWindow, Circle } from '@react-google-maps/api';
-import { getUserLandmarks, saveLandmark, updateRoutePoints, restoreRoutePoints, addFuelLog, getUserCars, saveRouteChunked } from '../firebase/data';
+import { getUserLandmarks, saveLandmark, updateRoutePoints, restoreRoutePoints, addFuelLog, getUserCars, saveRouteChunked, thumbOf } from '../firebase/data';
 import type { Route, Landmark, TagDef, TrackPoint, Car, TrackingMode } from '../firebase/data';
 import type { MapSettings } from './SettingsPanel';
 import { detectStops, matchStopsToLandmarks } from '../utils/visitDetection';
@@ -1136,7 +1136,7 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
                     <div style={{ color: '#1f2937', fontSize: 13 }}>
                       <strong>{lm.name}</strong><br />
                       {lm.category} | 来訪{lm.visitCount}回
-                      {lm.photos.length > 0 && <><br /><img src={lm.photos[0].url} style={{ width: 120, marginTop: 6, borderRadius: 6 }}
+                      {lm.photos.length > 0 && <><br /><img src={thumbOf(lm.photos[0])} style={{ width: 120, marginTop: 6, borderRadius: 6 }}
                         onError={e => {
                           // 期限切れGoogle URLの自己修復: placeIdから新URLを取り直して表示
                           const img = e.target as HTMLImageElement;

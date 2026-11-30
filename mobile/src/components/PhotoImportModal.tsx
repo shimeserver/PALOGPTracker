@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { Landmark, LandmarkPhoto } from '../types';
 import { requestMediaAccess, scanGeotaggedPhotos, loadDismissed, addDismissed, MediaAccess, ScanProgress } from '../utils/galleryScan';
 import { matchPhotosToSpots, importedSourceIds, SpotPhotoGroup, GeoPhoto } from '../utils/photoAlbum';
-import { uploadAlbumPhoto, addLandmarkPhotos } from '../firebase/landmarks';
+import { uploadSpotPhoto, addLandmarkPhotos } from '../firebase/landmarks';
 
 // ギャラリーの写真を、撮った場所の近くのスポットのアルバムに取り込む。
 // 期間を選ぶ → 位置情報つきの写真を探す → スポットごとに確認（チェックを外せる）→ 縮小してアップロード
@@ -17,7 +17,7 @@ const RANGES: { key: Range; label: string }[] = [
   { key: '1y', label: '最近1年' },
   { key: 'all', label: 'すべて' },
 ];
-const EST_MB_PER_PHOTO = 0.45; // 1600px・品質0.85 のおおよそ
+const EST_MB_PER_PHOTO = 0.5; // 本体1600px＋サムネイル640px のおおよそ
 
 function sinceOf(range: Range): number {
   const now = Date.now();
@@ -122,7 +122,7 @@ export default function PhotoImportModal({ visible, onClose, userId, landmarks, 
         if (cancelRef.current) break;
         setUpload({ done, total, failed, spot: g.spot.name });
         try {
-          uploaded.push(await uploadAlbumPhoto(userId, g.spot.id!, {
+          uploaded.push(await uploadSpotPhoto(userId, g.spot.id!, {
             uri: p.uri, width: p.width, height: p.height, takenAt: p.takenAt, sourceId: p.id,
           }));
         } catch {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Landmark, LandmarkPhoto } from '../firebase/data';
-import { updateLandmark, removeLandmarkPhoto } from '../firebase/data';
+import { updateLandmark, removeLandmarkPhoto, backfillThumbs, thumbOf } from '../firebase/data';
 
 // スポットの写真アルバム: 撮影日ごとのサムネイル一覧と、拡大表示（←→で移動・カバー変更・削除）。
 // スマホの「ギャラリーから取り込む」で入れた写真もここに並ぶ。
@@ -41,6 +41,19 @@ export default function SpotAlbum({ landmark, onChange }: Props) {
 
   // 別のスポットを開いたら閉じる
   useEffect(() => { setViewer(null); setShowAll(false); }, [landmark.id]);
+
+  // サムネイルの無い既存写真は、開いた時に裏で作っておく（次回から一覧の通信量が減る）
+  const needThumbs = (landmark.photos ?? []).some(p => p.storagePath && !p.thumbUrl);
+  useEffect(() => {
+    if (!needThumbs || !landmark.id) return;
+    let alive = true;
+    backfillThumbs(landmark.userId, landmark.id, landmark.photos)
+      .then(next => { if (alive && next) onChange(next); })
+      .catch(() => {});
+    return () => { alive = false; };
+  // 写真の中身ではなく「どのスポットか」で1回だけ走らせる
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [landmark.id, needThumbs]);
 
   useEffect(() => {
     if (viewer == null) return;
@@ -95,7 +108,7 @@ export default function SpotAlbum({ landmark, onChange }: Props) {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
             {day.items.map(({ photo, index }) => (
               <div key={photo.storagePath || photo.url} style={{ position: 'relative', cursor: 'zoom-in' }} onClick={() => setViewer(index)}>
-                <img src={photo.url} loading="lazy" style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', borderRadius: 6, display: 'block', background: '#f3f4f6' }} />
+                <img src={thumbOf(photo)} loading="lazy" style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', borderRadius: 6, display: 'block', background: '#f3f4f6' }} />
                 {photo === cover && (
                   <span style={{ position: 'absolute', left: 3, top: 3, background: 'rgba(0,0,0,0.6)', color: '#fcd34d', fontSize: 9, fontWeight: 700, padding: '1px 4px', borderRadius: 4 }}>カバー</span>
                 )}
@@ -126,7 +139,12 @@ export default function SpotAlbum({ landmark, onChange }: Props) {
             <button onClick={() => setViewer(null)} style={{ ...lb.btn, fontSize: 18 }} title="閉じる（Esc）">✕</button>
           </div>
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', minHeight: 0 }}>
-            <img src={cur.url} onClick={e => e.stopPropagation()} style={{ maxWidth: '92vw', maxHeight: '100%', objectFit: 'contain' }} />
+            <img
+              key={cur.url}
+              src={cur.url}
+              onClick={e => e.stopPropagation()}
+              style={{ maxWidth: '92vw', maxHeight: '100%', objectFit: 'contain', backgroundImage: cur.thumbUrl ? `url("${cur.thumbUrl}")` : undefined, backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center' }}
+            />
             {viewer > 0 && (
               <button onClick={e => { e.stopPropagation(); setViewer(viewer - 1); }} style={{ ...lb.nav, left: 16 }} title="前へ（←）">‹</button>
             )}

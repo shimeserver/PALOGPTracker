@@ -10,13 +10,14 @@ import { router } from 'expo-router';
 import { useAuthStore } from '../../src/store/authStore';
 import {
   getUserLandmarks, saveLandmark, recordVisit,
-  uploadLandmarkPhoto, updateLandmark,
+  uploadSpotPhoto, updateLandmark,
 } from '../../src/firebase/landmarks';
 import { Landmark } from '../../src/types';
 import { deleteDoc, doc } from 'firebase/firestore';
 import { db } from '../../src/firebase/config';
 import HelpModal from '../../src/components/HelpModal';
 import PhotoImportModal from '../../src/components/PhotoImportModal';
+import { thumbOf } from '../../src/utils/photoAlbum';
 import { useUiStore } from '../../src/store/uiStore';
 import { SPOT_CATEGORIES, categorizeByName } from '../../src/utils/spotCategory';
 import { fetchNearbyPois, NearbyPoi } from '../../src/utils/nearbyPoi';
@@ -43,7 +44,7 @@ export default function LandmarksScreen() {
   const [name, setName] = useState('');
   const [category, setCategory] = useState('その他');
   const [description, setDescription] = useState('');
-  const [photos, setPhotos] = useState<string[]>([]);
+  const [photos, setPhotos] = useState<{ uri: string; width: number; height: number }[]>([]);
   const [saving, setSaving] = useState(false);
   const [nearbyPois, setNearbyPois] = useState<NearbyPoi[]>([]);
   const [autoCategorizing, setAutoCategorizing] = useState(false);
@@ -64,15 +65,17 @@ export default function LandmarksScreen() {
   const handlePickPhoto = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') { Alert.alert('エラー', 'カメラロールへのアクセス許可が必要です'); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({ quality: 0.7 });
-    if (!result.canceled && result.assets[0]) setPhotos(p => [...p, result.assets[0].uri]);
+    const result = await ImagePicker.launchImageLibraryAsync({ quality: 0.9 });
+    const a = result.canceled ? null : result.assets[0];
+    if (a) setPhotos(p => [...p, { uri: a.uri, width: a.width, height: a.height }]);
   };
 
   const handleTakePhoto = async () => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') { Alert.alert('エラー', 'カメラへのアクセス許可が必要です'); return; }
-    const result = await ImagePicker.launchCameraAsync({ quality: 0.7 });
-    if (!result.canceled && result.assets[0]) setPhotos(p => [...p, result.assets[0].uri]);
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.9 });
+    const a = result.canceled ? null : result.assets[0];
+    if (a) setPhotos(p => [...p, { uri: a.uri, width: a.width, height: a.height }]);
   };
 
   const handleSave = async () => {
@@ -91,9 +94,8 @@ export default function LandmarksScreen() {
         visitCount: 1, firstVisit: now, lastVisit: now, createdAt: now,
       });
       const uploadedPhotos = [];
-      for (const uri of photos) {
-        const r = await uploadLandmarkPhoto(user.uid, id, uri);
-        uploadedPhotos.push({ ...r, takenAt: now });
+      for (const ph of photos) {
+        uploadedPhotos.push(await uploadSpotPhoto(user.uid, id, { ...ph, takenAt: now }));
       }
       if (uploadedPhotos.length > 0) await updateLandmark(id, { photos: uploadedPhotos });
       // visitCountはsaveLandmark時に1で初期化済みなのでrecordVisitは不要（二重カウント防止）
@@ -174,7 +176,7 @@ export default function LandmarksScreen() {
     <TouchableOpacity style={styles.card} onPress={() => router.push(`/landmark/${item.id}`)}>
       {item.photos.length > 0 && (
         <View>
-          <Image source={{ uri: item.photos[0].url }} style={styles.cardPhoto} cachePolicy="memory-disk" />
+          <Image source={{ uri: thumbOf(item.photos[0]) }} style={styles.cardPhoto} cachePolicy="memory-disk" contentFit="cover" />
           {item.photos.length > 1 && (
             <View style={styles.photoCount}><Text style={styles.photoCountText}>📷 {item.photos.length}</Text></View>
           )}
@@ -327,9 +329,9 @@ export default function LandmarksScreen() {
             </TouchableOpacity>
           </View>
           <ScrollView horizontal style={{ marginBottom: 20 }}>
-            {photos.map((uri, i) => (
+            {photos.map((ph, i) => (
               <View key={i} style={{ marginRight: 8 }}>
-                <Image source={{ uri }} style={styles.thumb} />
+                <Image source={{ uri: ph.uri }} style={styles.thumb} />
                 <TouchableOpacity onPress={() => setPhotos(p => p.filter((_, j) => j !== i))}>
                   <Text style={{ color: '#ef4444', textAlign: 'center', fontSize: 12, marginTop: 4 }}>削除</Text>
                 </TouchableOpacity>

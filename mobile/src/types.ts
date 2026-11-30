@@ -31,6 +31,8 @@ export interface LandmarkPhoto {
   storagePath: string;
   takenAt: number;
   sourceId?: string; // ギャラリーから取り込んだ写真の端末内ID（二重取り込み防止）
+  thumbUrl?: string;  // 一覧用の小さい画像（長辺640px）。無ければ url を使う
+  thumbPath?: string;
 }
 
 export interface Landmark {
