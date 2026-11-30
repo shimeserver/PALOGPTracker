@@ -149,10 +149,13 @@ interface Props {
   segmentOverlay?: SegmentOverlay | null;
   // 地図クリック待ちの案内文（省略時はスポット登録用の文言）
   mapPickHint?: string;
+  // 年間ふりかえりの「新しく走った道」などを地図に重ねる
+  highlightPaths?: { key: string; label: string; paths: { lat: number; lng: number }[][] } | null;
+  onClearHighlight?: () => void;
 }
 
 const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
-  function RouteMapView({ route: routeProp, allRoutes, userId, mapSettings, onMapSettings, onMapRightClick, pinDragMode, onUpdateRoute, cars = [], createToken = 0, onRouteCreated, fuelCostOf, onFuelLogged, segmentOverlay, mapPickHint }, ref) {
+  function RouteMapView({ route: routeProp, allRoutes, userId, mapSettings, onMapSettings, onMapRightClick, pinDragMode, onUpdateRoute, cars = [], createToken = 0, onRouteCreated, fuelCostOf, onFuelLogged, segmentOverlay, mapPickHint, highlightPaths, onClearHighlight }, ref) {
     // 一から作成中のルート（未保存の下書き）。存在する間は地図・編集UIの対象になり、
     // 既存ルートの編集と同じツール（➕延長・✂️区間修正・↺）でそのまま形を作れる
     const [draft, setDraft] = useState<Route | null>(null);
@@ -926,6 +929,16 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [route?.id, isAllMode, allRoutes.length]);
 
+    // 重ね表示（新しく走った道など）: 表示したら全体が入るように
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map || !highlightPaths || highlightPaths.paths.length === 0) return;
+      const bounds = new google.maps.LatLngBounds();
+      highlightPaths.paths.forEach(path => path.forEach(p => bounds.extend(p)));
+      map.fitBounds(bounds, 40);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [highlightPaths?.key]);
+
     // 区間タイム: 表示を区間に合わせる（ルートを選び直した時もこちらが後に効く）
     useEffect(() => {
       const map = mapRef.current;
@@ -1001,6 +1014,12 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
         {createPick && !draft && !isAllMode && !onMapRightClick && (
           <div style={{ position: 'absolute', top: 56, left: '50%', transform: 'translateX(-50%)', zIndex: 1000, background: 'rgba(22,163,74,0.95)', color: '#fff', padding: '8px 20px', borderRadius: 24, fontSize: 13, fontWeight: 600, boxShadow: '0 2px 8px rgba(0,0,0,0.2)', pointerEvents: 'none', whiteSpace: 'nowrap' }}>
             🟢 スタート地点を地図上でクリック — そこから➕延長で道なりにルートを作れます
+          </div>
+        )}
+        {highlightPaths && (
+          <div style={{ position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 1000, background: 'rgba(124,58,237,0.95)', color: '#fff', padding: '6px 8px 6px 16px', borderRadius: 20, fontSize: 13, fontWeight: 600, boxShadow: '0 2px 8px rgba(0,0,0,0.2)', display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}>
+            ✨ {highlightPaths.label}
+            <button onClick={onClearHighlight} title="表示を消す" style={{ background: 'rgba(255,255,255,0.25)', border: 'none', color: '#fff', borderRadius: 12, width: 24, height: 24, cursor: 'pointer', fontSize: 12 }}>✕</button>
           </div>
         )}
         {pinDragMode && (
@@ -1254,6 +1273,9 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
               }}
               onClick={() => applySectionGeometry(sectionCandidates.a, sectionCandidates.b, rc)}
             />
+          ))}
+          {highlightPaths?.paths.map((path, i) => (
+            <Polyline key={`hl-${highlightPaths.key}-${i}`} path={path} options={{ strokeColor: '#7c3aed', strokeWeight: Math.max(3, lineWidth - 1), strokeOpacity: 0.9, zIndex: 35, clickable: false }} />
           ))}
           {segmentOverlay?.highlight && segmentOverlay.highlight.length > 1 && (
             <>

@@ -429,10 +429,14 @@ export async function getVisits(landmarkId: string): Promise<Visit[]> {
 
 // --- 区間タイム（スタート/ゴールの円で区切った区間。タイムはルートの点列から都度計算） ---
 export interface SegmentGateDef { lat: number; lng: number; radiusM: number; label?: string; }
+// 区間のベスト（Web が全ルートから計算して保存。スマホは記録の保存時にこれと比べて「自己ベスト」を出す）
+export interface SegmentBest { ms: number; at: number; routeId?: string; }
 export interface SegmentDef {
   id: string; userId: string; name: string;
   start: SegmentGateDef; end: SegmentGateDef;
   stopAtEnd?: boolean; // ゴールで停車した記録だけ数える（SA/PAの横の素通りを除く）
+  best?: SegmentBest;     // 順方向（スタート→ゴール）
+  bestRev?: SegmentBest;  // 逆方向
   createdAt: number;
 }
 
@@ -447,7 +451,7 @@ export async function createSegment(seg: Omit<SegmentDef, 'id'>): Promise<Segmen
   return { ...seg, id: docRef.id };
 }
 
-export async function updateSegment(id: string, patch: Partial<Pick<SegmentDef, 'name' | 'start' | 'end' | 'stopAtEnd'>>): Promise<void> {
+export async function updateSegment(id: string, patch: Partial<Pick<SegmentDef, 'name' | 'start' | 'end' | 'stopAtEnd' | 'best' | 'bestRev'>>): Promise<void> {
   await updateDoc(doc(db, 'segments', id), patch);
 }
 

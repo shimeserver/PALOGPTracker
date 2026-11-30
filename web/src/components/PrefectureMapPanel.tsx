@@ -1,49 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Route } from '../firebase/data';
-import prefData from '../assets/japan_prefs.json';
-
-// 都道府県制覇マップ: 走行ルートの点から訪問済み都道府県を判定して塗りつぶす。
-// 境界データは簡略化ポリゴン（誤差~1km）。判定結果はルートごとにlocalStorageへキャッシュ。
-
-interface Pref { n: string; p: [number, number][][] }
-const PREFS = prefData as Pref[];
-
-const CACHE_KEY = 'prefVisit_v1';
-
-// 各県のbbox（初回に計算）
-const BBOXES = PREFS.map(pref => {
-  let minX = 180, maxX = 0, minY = 90, maxY = 0;
-  for (const poly of pref.p) for (const [x, y] of poly) {
-    if (x < minX) minX = x; if (x > maxX) maxX = x;
-    if (y < minY) minY = y; if (y > maxY) maxY = y;
-  }
-  return { minX, maxX, minY, maxY };
-});
-
-function pointInPoly(x: number, y: number, poly: [number, number][]): boolean {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i], [xj, yj] = poly[j];
-    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-
-function prefsForRoute(route: Route): string[] {
-  const found = new Set<string>();
-  const pts = route.points ?? [];
-  const step = Math.max(1, Math.floor(pts.length / 150)); // 1ルート最大~150点サンプル
-  for (let i = 0; i < pts.length; i += step) {
-    const { lat, lng } = pts[i];
-    for (let k = 0; k < PREFS.length; k++) {
-      if (found.has(PREFS[k].n)) continue;
-      const bb = BBOXES[k];
-      if (lng < bb.minX || lng > bb.maxX || lat < bb.minY || lat > bb.maxY) continue;
-      if (PREFS[k].p.some(poly => pointInPoly(lng, lat, poly))) { found.add(PREFS[k].n); break; }
-    }
-  }
-  return [...found];
-}
+import { PREFS, BBOXES, cachedPrefsByRoute } from '../utils/prefectures';
 
 interface Props {
   open: boolean;
@@ -61,22 +18,8 @@ export default function PrefectureMapPanel({ open, onClose, routes }: Props) {
     setComputing(true);
     // 重い計算を1フレーム逃してから実行（モーダル表示を先に）
     const t = setTimeout(() => {
-      let cache: Record<string, string[]> = {};
-      try { cache = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}'); } catch { /* ignore */ }
       const all = new Set<string>();
-      let dirty = false;
-      for (const r of routes) {
-        if (!r.id) continue;
-        const key = `${r.id}_${r.points?.length ?? 0}`;
-        let prefs = cache[key];
-        if (!prefs) {
-          prefs = prefsForRoute(r);
-          cache[key] = prefs;
-          dirty = true;
-        }
-        prefs.forEach(p => all.add(p));
-      }
-      if (dirty) { try { localStorage.setItem(CACHE_KEY, JSON.stringify(cache)); } catch { /* ignore */ } }
+      cachedPrefsByRoute(routes).forEach(prefs => prefs.forEach(p => all.add(p)));
       setVisited(all);
       setComputing(false);
     }, 50);
