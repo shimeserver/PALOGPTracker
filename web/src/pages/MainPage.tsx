@@ -11,7 +11,6 @@ import PrefectureMapPanel from '../components/PrefectureMapPanel';
 import GapScanPanel from '../components/GapScanPanel';
 import StatsPanel from '../components/StatsPanel';
 import SegmentsPanel, { type SegmentOverlay } from '../components/SegmentsPanel';
-import YearReviewPanel from '../components/YearReviewPanel';
 import { getUserRoutes, deleteRoute, getUserTags, hydrateRoutePoints, getUserCars, getFuelLogs } from '../firebase/data';
 import { routeFingerprint, getCachedPoints, putCachedPoints, deleteCachedPoints, clearPointsCache } from '../utils/pointsCache';
 import type { Route, TagDef, Car, FuelLog } from '../firebase/data';
@@ -39,7 +38,6 @@ export default function MainPage({ user }: Props) {
   const [prefsOpen, setPrefsOpen]           = useState(false);
   const [gapScanOpen, setGapScanOpen]       = useState(false);
   const [statsOpen, setStatsOpen]           = useState(false);
-  const [yearReviewOpen, setYearReviewOpen] = useState(false);
   // 地図への重ね表示（年間ふりかえりの「新しく走った道」）
   const [highlightPaths, setHighlightPaths] = useState<{ key: string; label: string; paths: { lat: number; lng: number }[][] } | null>(null);
   // ルート絞り込み（車両・日付）。一覧と「全ルート表示」の両方に効く
@@ -254,7 +252,6 @@ export default function MainPage({ user }: Props) {
               onOpenPrefs={() => setPrefsOpen(true)}
               onOpenGapScan={() => setGapScanOpen(true)}
               onOpenStats={() => setStatsOpen(true)}
-              onOpenYearReview={() => setYearReviewOpen(true)}
               tags={tags}
               onUpdateRoute={handleUpdateRoute}
               onTagsChange={reloadTags}
@@ -362,11 +359,13 @@ export default function MainPage({ user }: Props) {
         onUpdateRoute={handleUpdateRoute}
       />
 
-      <YearReviewPanel
-        open={yearReviewOpen}
-        onClose={() => setYearReviewOpen(false)}
-        userId={user.uid}
+      <StatsPanel
+        open={statsOpen}
+        onClose={() => setStatsOpen(false)}
         routes={routes}
+        cars={cars}
+        tags={tags}
+        userId={user.uid}
         fuelCostOf={fuelCostOf}
         fuelLogsByCar={fuelLogsByCar}
         onShowRoute={showRouteOnMap}
@@ -377,14 +376,6 @@ export default function MainPage({ user }: Props) {
           setTab('routes');
           setHighlightPaths({ key: `${label}:${Date.now()}`, label, paths });
         }}
-      />
-
-      <StatsPanel
-        open={statsOpen}
-        onClose={() => setStatsOpen(false)}
-        routes={routes}
-        cars={cars}
-        tags={tags}
       />
 
       <CarsPanel
