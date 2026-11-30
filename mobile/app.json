@@ -49,6 +49,14 @@
         }
       ],
       [
+        "expo-media-library",
+        {
+          "photosPermission": "撮影場所の近くのスポットに写真を振り分けるため、写真と撮影場所を読み取ります。",
+          "isAccessMediaLocationEnabled": true,
+          "granularPermissions": ["photo"]
+        }
+      ],
+      [
         "react-native-ble-plx",
         {
           "isBackgroundEnabled": true,
