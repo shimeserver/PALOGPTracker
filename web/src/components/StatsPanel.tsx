@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Route, Car, TagDef, FuelLog } from '../firebase/data';
 import YearReviewSection from './YearReviewSection';
+import { ElevationCard } from './ElevationCard';
+import { elevationRecords, type ElevationRecords } from '../utils/elevation';
 import type { FuelCostEstimate } from '../utils/carMetrics';
 import type { HighwayGeom } from '../data/highways';
 import type { SapaGeom } from '../data/sapa';
@@ -141,6 +143,13 @@ export default function StatsPanel({ open, onClose, routes, cars, tags, userId, 
   const nowDate = new Date();
   const isDecember = nowDate.getMonth() === 11;
   const [reviewOpen, setReviewOpen] = useState(false);
+  // 標高の記録（全期間）。点の多いルートが多いと重いので、開いて落ち着いてから計算
+  const [elev, setElev] = useState<ElevationRecords | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => setElev(elevationRecords(routes)), 400);
+    return () => clearTimeout(t);
+  }, [open, routes]);
   const [highways, setHighways] = useState<HighwayGeom[] | null>(null);
   const [sapas, setSapas] = useState<SapaGeom[] | null>(null);
   const [year, setYear] = useState(() => new Date().getFullYear());
@@ -433,6 +442,8 @@ export default function StatsPanel({ open, onClose, routes, cars, tags, userId, 
                     ))} 多
                   </div>
                 </div>
+
+                <ElevationCard rec={elev} onShowRoute={r => { onShowRoute(r); onClose(); }} />
 
                 <div style={s.card}>
                   <p style={s.sectionTitle}>🕐 走行時間帯 — 合計{Math.round(totalHours).toLocaleString()}時間</p>

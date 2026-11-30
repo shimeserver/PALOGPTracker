@@ -3,6 +3,8 @@ import type { Route, FuelLog, Landmark } from '../firebase/data';
 import { getUserLandmarks } from '../firebase/data';
 import { routesInYear, yearsWithData, yearRange, longestDay, monthlyKm, newRoads, type NewRoads } from '../utils/yearReview';
 import { cachedPrefsByRoute } from '../utils/prefectures';
+import { elevationRecords, type ElevationRecords } from '../utils/elevation';
+import { ElevationCard } from './ElevationCard';
 import { formatYen, logPricePerLiter, type FuelCostEstimate } from '../utils/carMetrics';
 
 // 年間ふりかえり: 総距離・最長移動日・ガソリン代・新しく走った場所（道・都道府県・スポット）。
@@ -39,6 +41,7 @@ export default function YearReviewSection({ visible, defaultYear, userId, routes
   const [landmarks, setLandmarks] = useState<Landmark[]>([]);
   const [roads, setRoads] = useState<NewRoads | null>(null);
   const [newPrefs, setNewPrefs] = useState<{ name: string; first: number }[] | null>(null);
+  const [elev, setElev] = useState<ElevationRecords | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -52,8 +55,10 @@ export default function YearReviewSection({ visible, defaultYear, userId, routes
     if (!open) return;
     setRoads(null);
     setNewPrefs(null);
+    setElev(null);
     const t = setTimeout(() => {
       setRoads(newRoads(routes, year));
+      setElev(elevationRecords(routesInYear(routes, year)));
       const [from, to] = yearRange(year);
       const byRoute = cachedPrefsByRoute(routes);
       const before = new Set<string>();
@@ -222,6 +227,10 @@ export default function YearReviewSection({ visible, defaultYear, userId, routes
                       </div>
                     )}
                   </div>
+                </div>
+
+                <div style={{ marginBottom: 14 }}>
+                  <ElevationCard rec={elev} onShowRoute={onShowRoute} title={`⛰ ${year}年の標高の記録`} />
                 </div>
 
                 {/* 月別 */}
