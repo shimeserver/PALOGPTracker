@@ -6,6 +6,8 @@ import { getRoute, updateRoute } from '../../src/firebase/routes';
 import { getUserTags, getUserCars, addFuelLog, getFuelLogs } from '../../src/firebase/cars';
 import { loadCachedRoutes } from '../../src/utils/routeCache';
 import { carForRoute, estimateFuelCost, formatYen, FuelCostEstimate } from '../../src/utils/carMetrics';
+import { checkSegmentsForRoute } from '../../src/firebase/segments';
+import { SegmentResult, formatSegmentResult, isSameAsBest } from '../../src/utils/segmentResults';
 import { saveLandmark, getUserLandmarks, recordVisit, recordVisitOnly } from '../../src/firebase/landmarks';
 import { Route, TrackingMode } from '../../src/types';
 import { useAuthStore } from '../../src/store/authStore';
@@ -196,6 +198,8 @@ export default function RouteDetailScreen() {
   // ガソリン代の目安（車・燃費・単価が揃わなければ null）
   const [fuelCost, setFuelCost] = useState<FuelCostEstimate | null>(null);
   const [fuelReload, setFuelReload] = useState(0);
+  // このルートが通った区間のタイム（Web の「⏱ 区間」で登録した区間）
+  const [segResults, setSegResults] = useState<SegmentResult[]>([]);
 
   useEffect(() => {
     if (!id) return;
@@ -227,6 +231,13 @@ export default function RouteDetailScreen() {
     })();
     return () => { alive = false; };
   }, [route?.id, route?.tags?.join(','), route?.mode, route?.totalDistance, user?.uid, fuelReload]);
+
+  useEffect(() => {
+    if (!route || !user || route.points.length < 2) { setSegResults([]); return; }
+    let alive = true;
+    checkSegmentsForRoute(user.uid, route.points, route.id, 8000).then(r => { if (alive) setSegResults(r); });
+    return () => { alive = false; };
+  }, [route?.id, route?.points.length, user?.uid]);
 
   // ルート読み込み後に停車クラスタ解析＋ランドマーク表示
   useEffect(() => {
@@ -545,6 +556,17 @@ export default function RouteDetailScreen() {
           </TouchableOpacity>
         )}
 
+        {segResults.length > 0 && (
+          <View style={styles.segBox}>
+            <Text style={styles.segTitle}>⏱ 区間タイム</Text>
+            {segResults.map(r => (
+              <Text key={`${r.segment.id}-${r.reverse}`} style={[styles.segLine, (r.isNewBest || isSameAsBest(r)) && styles.segLineBest]}>
+                {formatSegmentResult(r)}
+              </Text>
+            ))}
+          </View>
+        )}
+
         {playback ? (
           <View style={styles.playbackRow}>
             <Text style={styles.playbackInfo}>
@@ -794,6 +816,10 @@ const styles = StyleSheet.create({
   fuelCostText: { color: '#cbd5e1', fontSize: 13 },
   fuelCostYen: { color: '#4fc3f7', fontSize: 16, fontWeight: 'bold' },
   fuelCostSub: { color: '#888', fontSize: 11 },
+  segBox: { backgroundColor: '#16213e', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginTop: -6, marginBottom: 14 },
+  segTitle: { color: '#aaa', fontSize: 12, fontWeight: 'bold', marginBottom: 4 },
+  segLine: { color: '#cbd5e1', fontSize: 13, lineHeight: 20 },
+  segLineBest: { color: '#ffd54f', fontWeight: '700' },
   metric: { alignItems: 'center' },
   metricVal: { color: '#4fc3f7', fontSize: 22, fontWeight: 'bold' },
   metricLbl: { color: '#888', fontSize: 11, marginTop: 2 },

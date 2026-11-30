@@ -574,3 +574,36 @@ test('photo album: photos go to the nearest spot within its radius; imported/ski
   assert.equal(m.thumbOf({ url: 'full', thumbUrl: 'small' }), 'small');
   assert.equal(m.thumbOf({ url: 'full' }), 'full');
 });
+
+test('segment results after recording: fastest pass per direction, new personal best vs stored best', () => {
+  const m = environment().load('utils/segmentResults.ts');
+  const LAT = 35, K = 111320 * Math.cos(LAT * Math.PI / 180);
+  const D = 0.1 * K; // 約9.1km
+  const pts = [];
+  // 家 → PA を 20m/s、PAで2分停車、PA → 家 を 25m/s
+  for (let x = 0, t = 0; x <= D; x += 20, t += 1000) pts.push({ lat: LAT, lng: 139 + x / K, timestamp: t, speed: 0 });
+  const t1 = pts.at(-1).timestamp;
+  for (let i = 1; i <= 120; i++) pts.push({ lat: LAT, lng: 139.1, timestamp: t1 + i * 1000, speed: 0 });
+  const t2 = pts.at(-1).timestamp;
+  for (let x = D, i = 1; x >= 0; x -= 25, i++) pts.push({ lat: LAT, lng: 139 + x / K, timestamp: t2 + i * 1000, speed: 0 });
+  const seg = {
+    id: 's1', userId: 'u', name: '家 → 大黒PA', stopAtEnd: true,
+    start: { lat: LAT, lng: 139.0, radiusM: 100, label: '家' },
+    end: { lat: LAT, lng: 139.1, radiusM: 200, label: '大黒PA' },
+    best: { ms: 600000, at: 0 },        // 保存済みベスト 10:00 → 今回の約7:30が新ベスト
+    bestRev: { ms: 300000, at: 0 },     // 逆方向ベスト 5:00 → 今回は遅い
+  };
+  const r = m.computeSegmentResults(pts, [seg]);
+  assert.equal(r.length, 2);
+  const fwd = r.find(x => !x.reverse), rev = r.find(x => x.reverse);
+  assert.ok(Math.abs(fwd.ms / 1000 - (D - 300) / 20) < 2);
+  assert.equal(fwd.isNewBest, true);
+  assert.equal(rev.isNewBest, false);
+  assert.equal(rev.label, '大黒PA → 家');
+  assert.match(m.formatSegmentResult(fwd), /🏆 自己ベスト！（前 10:00）/);
+  assert.match(m.formatSegmentResult(rev), /（ベスト 5:00 ＋/);
+  // ベスト未計算（Web でまだ開いていない）なら比較しない
+  const noBest = m.computeSegmentResults(pts, [{ ...seg, best: undefined, bestRev: undefined }]);
+  assert.equal(noBest.some(x => x.isNewBest), false);
+  assert.doesNotMatch(m.formatSegmentResult(noBest[0]), /ベスト/);
+});

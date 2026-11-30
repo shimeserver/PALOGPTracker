@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Route, Car, TagDef, Landmark, SegmentDef, SegmentGateDef } from '../firebase/data';
+import type { Route, Car, TagDef, Landmark, SegmentDef, SegmentGateDef, SegmentBest } from '../firebase/data';
 import { getUserSegments, createSegment, updateSegment, deleteSegment, getUserLandmarks } from '../firebase/data';
 import { findSegmentAttempts, attemptPath, formatLap, gateDistanceM, type SegmentAttempt } from '../utils/segmentTimes';
 import { carForRoute } from '../utils/carMetrics';
@@ -123,6 +123,30 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
     }
     return out;
   }, [active, view.kind, segments, routes, cars, tags]);
+
+  // ベスト（順方向・逆方向）を区間に保存しておく。スマホは記録の保存時にこの値と比べて自己ベストを判定する。
+  // 全ルートの点が揃ってから計算し、変わった時だけ書く
+  useEffect(() => {
+    if (!active || loadingCount > 0 || rulesMissing || segments.length === 0) return;
+    const t = setTimeout(() => {
+      const toBest = (r: Row | undefined): SegmentBest | undefined =>
+        r ? { ms: Math.round(r.durationMs), at: Math.round(r.startTime), ...(r.route.id ? { routeId: r.route.id } : {}) } : undefined;
+      const differs = (a?: SegmentBest, b?: SegmentBest) =>
+        !!b && (!a || Math.abs(a.ms - b.ms) >= 500 || a.routeId !== b.routeId);
+      for (const seg of segments) {
+        const best = toBest(computeRows(seg.start, seg.end, !!seg.stopAtEnd, routes, cars, tags)[0]);
+        const bestRev = toBest(computeRows(seg.end, seg.start, !!seg.stopAtEnd, routes, cars, tags)[0]);
+        const patch: Partial<Pick<SegmentDef, 'best' | 'bestRev'>> = {};
+        if (differs(seg.best, best)) patch.best = best;
+        if (differs(seg.bestRev, bestRev)) patch.bestRev = bestRev;
+        if (Object.keys(patch).length === 0) continue;
+        updateSegment(seg.id, patch)
+          .then(() => setSegments(prev => prev.map(x => x.id === seg.id ? { ...x, ...patch } : x)))
+          .catch(() => {});
+      }
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [active, loadingCount, rulesMissing, segments, routes, cars, tags]);
 
   // 編集中のプレビュー（保存前に何回該当するか）
   const preview = useMemo(() => {

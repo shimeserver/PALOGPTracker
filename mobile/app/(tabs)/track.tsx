@@ -15,6 +15,8 @@ import { bridgeGaps } from '../../src/utils/gapBridge';
 import { getUserLandmarks } from '../../src/firebase/landmarks';
 import { recordVisit } from '../../src/firebase/landmarks';
 import { detectStops, matchStopsToLandmarks } from '../../src/utils/visitDetection';
+import { checkSegmentsForRoute } from '../../src/firebase/segments';
+import { formatSegmentResult } from '../../src/utils/segmentResults';
 
 const TRACK_HELP = [
   { q: '記録を開始するには？', a: '「▶ 記録開始」ボタンをタップしてください。GPS取得が始まり、移動に合わせてポイントが記録されます。' },
@@ -302,9 +304,13 @@ export default function TrackScreen() {
       useTrackingStore.getState().backupNow();
       const savedPoints = useTrackingStore.getState().currentPoints;
       const id = await stopTracking(user.uid, routeName || undefined, tagIds);
+      // 登録した区間（家→大黒PA 等）を通っていればタイムを出す。自己ベストなら区間に保存
+      const segResults = id ? await checkSegmentsForRoute(user.uid, savedPoints, id === 'queued' ? undefined : id) : [];
+      const segMsg = segResults.length > 0 ? `\n\n⏱ 区間タイム\n${segResults.map(formatSegmentResult).join('\n')}` : '';
+      const segTitle = segResults.some(r => r.isNewBest) ? '🏆 自己ベスト更新！' : null;
       if (id === 'queued') {
         setPendingCount(c => c + 1);
-        Alert.alert('オフライン保存', `通信できないため端末に保存しました（${savedPoints.length}ポイント）。\nオンライン時に自動送信されます。`);
+        Alert.alert(segTitle ?? 'オフライン保存', `通信できないため端末に保存しました（${savedPoints.length}ポイント）。\nオンライン時に自動送信されます。${segMsg}`);
       } else if (id) {
         // 来訪自動判定（API不使用）
         if (user) {
@@ -320,10 +326,10 @@ export default function TrackScreen() {
             const visitMsg = matchedLandmarkIds.length > 0 ? `\n📍 ${matchedLandmarkIds.length}か所のスポットに来訪記録` : '';
             const newPlaceMsg = unmatchedStops.length > 0 ? `\n🔵 ${unmatchedStops.length}か所の未登録スポット候補あり（ルート詳細で確認）` : '';
             const carMsg = trackingMode === 'car' && activeCar ? `\n🚗 ${activeCar.nickname} でタグ付け` : '';
-            Alert.alert('保存完了', `ルートを保存しました（${savedPoints.length}ポイント）${carMsg}${visitMsg}${newPlaceMsg}`);
+            Alert.alert(segTitle ?? '保存完了', `ルートを保存しました（${savedPoints.length}ポイント）${carMsg}${visitMsg}${newPlaceMsg}${segMsg}`);
           } else {
             const carMsg = trackingMode === 'car' && activeCar ? `\n🚗 ${activeCar.nickname} でタグ付け` : '';
-            Alert.alert('保存完了', `ルートを保存しました（${savedPoints.length}ポイント）${carMsg}`);
+            Alert.alert(segTitle ?? '保存完了', `ルートを保存しました（${savedPoints.length}ポイント）${carMsg}${segMsg}`);
           }
         }
       } else {
