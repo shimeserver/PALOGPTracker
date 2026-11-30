@@ -27,5 +27,16 @@ export async function uploadLocalFileToStorage(
   if (res.status < 200 || res.status >= 300) {
     throw new Error(`写真のアップロードに失敗しました（${res.status}）${res.body ? ': ' + res.body.slice(0, 200) : ''}`);
   }
+  // ダウンロードURLはアップロードの応答に入っているトークンから作る（getDownloadURL と同じ形式）。
+  // SDK の getDownloadURL は内部でタイマーを使うため、画面が消えてアプリが裏に回ると止まってしまう
+  try {
+    const meta = JSON.parse(res.body) as { downloadTokens?: string };
+    const dlToken = meta.downloadTokens?.split(',')[0];
+    if (dlToken) {
+      return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(storagePath)}?alt=media&token=${dlToken}`;
+    }
+  } catch {
+    // 応答が読めなければ SDK で取得
+  }
   return getDownloadURL(ref(storage, storagePath));
 }
