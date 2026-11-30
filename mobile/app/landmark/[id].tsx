@@ -9,11 +9,12 @@ import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams } from 'expo-router';
 import {
   getUserLandmarks, getVisits, recordVisit,
-  uploadLandmarkPhoto, updateLandmark, removeLandmarkPhoto,
+  uploadSpotPhoto, updateLandmark, removeLandmarkPhoto,
 } from '../../src/firebase/landmarks';
 import { useAuthStore } from '../../src/store/authStore';
 import { Landmark, LandmarkPhoto, Visit } from '../../src/types';
 import PhotoImportModal from '../../src/components/PhotoImportModal';
+import { thumbOf } from '../../src/utils/photoAlbum';
 
 const ALBUM_PREVIEW = 30; // 最初に並べる枚数（多いと重いので「すべて見る」で全部）
 
@@ -141,8 +142,8 @@ export default function LandmarkDetailScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({ quality: 0.7 });
     if (result.canceled || !result.assets[0]) return;
     try {
-      const uploaded = await uploadLandmarkPhoto(user.uid, id, result.assets[0].uri);
-      const newPhoto = { ...uploaded, takenAt: Date.now() };
+      const a = result.assets[0];
+      const newPhoto = await uploadSpotPhoto(user.uid, id, { uri: a.uri, width: a.width, height: a.height, takenAt: Date.now() });
       const updatedPhotos = [...landmark.photos, newPhoto];
       await updateLandmark(id, { photos: updatedPhotos });
       setLandmark({ ...landmark, photos: updatedPhotos });
@@ -247,7 +248,7 @@ export default function LandmarkDetailScreen() {
                 <View style={styles.albumGrid}>
                   {day.items.map(({ photo, index }) => (
                     <TouchableOpacity key={photo.storagePath || photo.url} onPress={() => setViewerIndex(index)} activeOpacity={0.85}>
-                      <Image source={{ uri: photo.url }} style={{ width: tile, height: tile, borderRadius: 6 }} cachePolicy="memory-disk" contentFit="cover" />
+                      <Image source={{ uri: thumbOf(photo) }} style={{ width: tile, height: tile, borderRadius: 6 }} cachePolicy="memory-disk" contentFit="cover" />
                       {photo === landmark.photos[0] && <Text style={styles.coverBadge}>カバー</Text>}
                     </TouchableOpacity>
                   ))}
@@ -289,7 +290,7 @@ export default function LandmarkDetailScreen() {
                 showsHorizontalScrollIndicator={false}
                 onMomentumScrollEnd={e => setViewerIndex(Math.round(e.nativeEvent.contentOffset.x / screenW))}
                 renderItem={({ item }) => (
-                  <Image source={{ uri: item.url }} style={{ width: screenW, height: screenH }} contentFit="contain" cachePolicy="memory-disk" />
+                  <Image source={{ uri: item.url }} placeholder={item.thumbUrl ? { uri: item.thumbUrl } : undefined} placeholderContentFit="contain" style={{ width: screenW, height: screenH }} contentFit="contain" cachePolicy="memory-disk" />
                 )}
               />
               <View style={styles.viewerTop}>

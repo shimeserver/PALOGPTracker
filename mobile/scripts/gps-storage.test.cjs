@@ -567,4 +567,10 @@ test('photo album: photos go to the nearest spot within its radius; imported/ski
   assert.deepEqual(m.resizeTarget(4000, 3000), { width: 1600 });
   assert.deepEqual(m.resizeTarget(3000, 4000), { height: 1600 });
   assert.equal(m.resizeTarget(1200, 900), null);
+  // サムネイルは長辺640px。一覧はサムネイルがあればそちら
+  assert.deepEqual(m.fitTarget(1600, 1200, m.THUMB_MAX_EDGE), { width: 640 });
+  assert.deepEqual(m.fitTarget(1200, 1600, m.THUMB_MAX_EDGE), { height: 640 });
+  assert.equal(m.fitTarget(600, 400, m.THUMB_MAX_EDGE), null);
+  assert.equal(m.thumbOf({ url: 'full', thumbUrl: 'small' }), 'small');
+  assert.equal(m.thumbOf({ url: 'full' }), 'full');
 });

@@ -7,7 +7,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { db, storage } from './config';
 import { Landmark, LandmarkPhoto, Visit } from '../../src/types';
 import { uploadLocalFileToStorage } from './storageUpload';
-import { resizeTarget } from '../utils/photoAlbum';
+import { resizeTarget, fitTarget, THUMB_MAX_EDGE } from '../utils/photoAlbum';
 
 // ランドマーク保存
 export async function saveLandmark(landmark: Omit<Landmark, 'id'>): Promise<string> {
@@ -69,38 +69,45 @@ export async function getVisits(landmarkId: string): Promise<Visit[]> {
   return visits.sort((a, b) => b.timestamp - a.timestamp);
 }
 
-// 写真アップロード
-export async function uploadLandmarkPhoto(
-  userId: string,
-  landmarkId: string,
-  localUri: string
-): Promise<{ url: string; storagePath: string }> {
-  const filename = `${Date.now()}.jpg`;
-  const storagePath = `landmarks/${userId}/${landmarkId}/${filename}`;
-  const url = await uploadLocalFileToStorage(localUri, storagePath);
-  return { url, storagePath };
-}
-
-// ギャラリーの写真をアルバムに取り込む: 長辺1600pxに縮小してからアップロード（元写真は数MBあるため）
-export async function uploadAlbumPhoto(
-  userId: string,
-  landmarkId: string,
-  src: { uri: string; width: number; height: number; takenAt: number; sourceId: string },
-): Promise<LandmarkPhoto> {
-  let uploadUri = src.uri;
-  const target = resizeTarget(src.width, src.height);
-  const ctx = ImageManipulator.manipulate(src.uri);
+async function renderJpeg(uri: string, resize: { width?: number; height?: number } | null, compress: number) {
+  const ctx = ImageManipulator.manipulate(uri);
   try {
-    if (target) ctx.resize(target);
+    if (resize) ctx.resize(resize);
     const img = await ctx.renderAsync();
-    const saved = await img.saveAsync({ compress: 0.85, format: SaveFormat.JPEG });
-    uploadUri = saved.uri;
+    const saved = await img.saveAsync({ compress, format: SaveFormat.JPEG });
+    return { uri: saved.uri, width: saved.width, height: saved.height };
   } finally {
     ctx.release();
   }
-  const storagePath = `landmarks/${userId}/${landmarkId}/${src.takenAt}_${Math.random().toString(36).slice(2, 8)}.jpg`;
-  const url = await uploadLocalFileToStorage(uploadUri, storagePath);
-  return { url, storagePath, takenAt: src.takenAt, sourceId: src.sourceId };
+}
+
+/**
+ * スポットの写真を登録用に用意してアップロードする（撮影・選択・ギャラリー取り込みの共通処理）。
+ * 本体は長辺1600px（元写真は数MBあるため）、一覧用のサムネイルは長辺640px。
+ * サムネイルだけ失敗しても本体は登録する（表示は本体で代用される）。
+ */
+export async function uploadSpotPhoto(
+  userId: string,
+  landmarkId: string,
+  src: { uri: string; width?: number; height?: number; takenAt: number; sourceId?: string },
+): Promise<LandmarkPhoto> {
+  const full = await renderJpeg(src.uri, resizeTarget(src.width ?? 0, src.height ?? 0), 0.85);
+  const base = `${src.takenAt}_${Math.random().toString(36).slice(2, 8)}`;
+  const storagePath = `landmarks/${userId}/${landmarkId}/${base}.jpg`;
+  const url = await uploadLocalFileToStorage(full.uri, storagePath);
+  // Firestore は undefined を保存できないので、ある項目だけ入れる
+  const photo: LandmarkPhoto = { url, storagePath, takenAt: src.takenAt };
+  if (src.sourceId) photo.sourceId = src.sourceId;
+  try {
+    const thumb = await renderJpeg(full.uri, fitTarget(full.width, full.height, THUMB_MAX_EDGE), 0.7);
+    // 本体と同じフォルダに置く（Storage のルールが既存の写真と同じ場所しか許していなくても通るように）
+    const thumbPath = `landmarks/${userId}/${landmarkId}/${base}_t.jpg`;
+    photo.thumbUrl = await uploadLocalFileToStorage(thumb.uri, thumbPath);
+    photo.thumbPath = thumbPath;
+  } catch {
+    // サムネイル無し: 一覧は本体の画像で表示される
+  }
+  return photo;
 }
 
 // 写真の追加・削除は配列の差分で書く（Web と同時に編集しても他の写真を消さない）
@@ -112,6 +119,7 @@ export async function addLandmarkPhotos(landmarkId: string, photos: LandmarkPhot
 export async function removeLandmarkPhoto(landmarkId: string, photo: LandmarkPhoto): Promise<void> {
   await updateDoc(doc(db, 'landmarks', landmarkId), { photos: arrayRemove(photo) });
   if (photo.storagePath) await deleteObject(ref(storage, photo.storagePath)).catch(() => {});
+  if (photo.thumbPath) await deleteObject(ref(storage, photo.thumbPath)).catch(() => {});
 }
 
 // ランドマーク更新（写真追加等）

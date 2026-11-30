@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getUserLandmarks, getVisits, deleteLandmark, updateLandmark, mergeLandmarks, deleteVisit, persistLandmarkPhoto, PHOTO_PERSIST_HELP, uploadLandmarkPhoto } from '../firebase/data';
+import { getUserLandmarks, getVisits, deleteLandmark, updateLandmark, mergeLandmarks, deleteVisit, persistLandmarkPhoto, PHOTO_PERSIST_HELP, uploadLandmarkPhoto, thumbOf } from '../firebase/data';
 import { resizeImage } from '../utils/imageResize';
 import SpotAlbum from './SpotAlbum';
 import { categorizeByName, placeTypeToCategory, SPOT_CATEGORIES } from '../utils/spotCategory';
@@ -34,18 +34,23 @@ const CATEGORIES = SPOT_CATEGORIES;
 // 自己修復イメージ: Google Placesの一時URL（storagePath空で保存されたもの）は期限切れで
 // 表示に失敗することがある。エラー時に placeId から新しいURLを取り直して表示し直す。
 // 修復関数(heal)は新URLの永続保存も裏で行う。
-function HealableImg({ lm, heal, style }: {
+function HealableImg({ lm, heal, style, thumb = false }: {
   lm: Landmark;
   heal: (lm: Landmark) => Promise<string | null>;
   style?: React.CSSProperties;
+  thumb?: boolean; // 一覧ではサムネイルを使う（通信量を減らす）
 }) {
-  const [src, setSrc] = useState(lm.photos[0]?.url ?? '');
+  const first = lm.photos[0];
+  const initial = first ? (thumb ? thumbOf(first) : first.url) : '';
+  const [src, setSrc] = useState(initial);
   const tried = useRef(false);
-  useEffect(() => { setSrc(lm.photos[0]?.url ?? ''); tried.current = false; }, [lm.id, lm.photos[0]?.url]);
+  useEffect(() => { setSrc(initial); tried.current = false; }, [lm.id, initial]);
   if (!src) return null;
   return (
     <img src={src} loading="lazy" style={style}
       onError={async () => {
+        // サムネイルが読めなければまず本体で
+        if (first && src !== first.url && src === first.thumbUrl) { setSrc(first.url); return; }
         if (tried.current) { setSrc(''); return; }
         tried.current = true;
         const fresh = await heal(lm);
@@ -964,7 +969,7 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
             <div key={lm.id} style={s.card} onClick={() => handleSelect(lm)}>
               <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
                 {lm.photos.length > 0 ? (
-                  <HealableImg lm={lm} heal={healPhoto}
+                  <HealableImg lm={lm} heal={healPhoto} thumb
                     style={{ width: 60, height: 60, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
                 ) : (
                   <img src={NO_PHOTO_PLACEHOLDER} loading="lazy"
@@ -1084,7 +1089,7 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
                         title="主スポットにする"
                         style={{ background: 'none', border: 'none', cursor: isKeep ? 'default' : 'pointer', fontSize: 16, padding: '0 2px', flexShrink: 0, opacity: isKeep ? 1 : 0.3 }}
                       >★</button>
-                      {lm.photos[0] && <img src={lm.photos[0].url} style={{ width: 36, height: 36, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }} />}
+                      {lm.photos[0] && <img src={thumbOf(lm.photos[0])} loading="lazy" style={{ width: 36, height: 36, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }} />}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <p style={{ color: '#1f2937', fontSize: 13, fontWeight: isKeep ? 700 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lm.name}</p>
                         <p style={{ color: '#9ca3af', fontSize: 11 }}>{lm.visitCount}回{!isKeep && ` · ${Math.round(haversineKm(group[0], lm) * 1000)}m`}</p>

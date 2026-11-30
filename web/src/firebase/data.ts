@@ -1,9 +1,10 @@
 import {
   collection, getDocs, query, where, Timestamp, doc, getDoc, deleteDoc, updateDoc, addDoc,
-  orderBy, writeBatch, deleteField, arrayRemove
+  orderBy, writeBatch, deleteField, arrayRemove, runTransaction
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from './config';
+import { resizeImage } from '../utils/imageResize';
 
 // --- 愛車 ---
 export interface Car {
@@ -74,7 +75,18 @@ export interface Route {
 export interface TagDef {
   id?: string; userId: string; name: string; color: string;
 }
-export interface LandmarkPhoto { url: string; storagePath: string; takenAt: number; sourceId?: string; } // sourceId: スマホのギャラリーから取り込んだ写真の端末内ID
+export interface LandmarkPhoto {
+  url: string; storagePath: string; takenAt: number;
+  sourceId?: string;  // スマホのギャラリーから取り込んだ写真の端末内ID
+  thumbUrl?: string;  // 一覧用の小さい画像（長辺640px）。無ければ url を使う
+  thumbPath?: string;
+}
+
+// 一覧・カードはサムネイル、拡大表示だけ本体（通信量を減らす）
+export const THUMB_MAX_EDGE = 640;
+export function thumbOf(photo: { url: string; thumbUrl?: string }): string {
+  return photo.thumbUrl || photo.url;
+}
 export interface Landmark {
   id?: string; userId: string; name: string; category: string;
   lat: number; lng: number; description: string; photos: LandmarkPhoto[];
@@ -480,17 +492,68 @@ export async function updateRouteGapsOk(routeId: string, gapsOk: boolean): Promi
 export async function uploadLandmarkPhoto(
   userId: string, landmarkId: string, file: File
 ): Promise<LandmarkPhoto> {
-  const path = `landmarks/${userId}/${landmarkId}/${Date.now()}_${file.name}`;
+  const base = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const path = `landmarks/${userId}/${landmarkId}/${base}_${file.name}`;
   const storageRef = ref(storage, path);
   await uploadBytes(storageRef, file);
   const url = await getDownloadURL(storageRef);
-  return { url, storagePath: path, takenAt: Date.now() };
+  const photo: LandmarkPhoto = { url, storagePath: path, takenAt: Date.now() };
+  // 一覧用サムネイル（失敗しても本体だけで登録する）
+  try {
+    const thumb = await resizeImage(file, THUMB_MAX_EDGE, 0.7);
+    const thumbPath = `landmarks/${userId}/${landmarkId}/${base}_t.jpg`;
+    const thumbRef = ref(storage, thumbPath);
+    await uploadBytes(thumbRef, thumb, { contentType: 'image/jpeg' });
+    photo.thumbUrl = await getDownloadURL(thumbRef);
+    photo.thumbPath = thumbPath;
+  } catch { /* サムネイル無し: 一覧は本体で表示 */ }
+  return photo;
+}
+
+/**
+ * サムネイルの無い既存写真に、サムネイルを作って付ける（アルバムを開いた時に裏で少しずつ）。
+ * もともと小さい写真（Places 由来の600px等）は作らず、本体をそのままサムネイル扱いにする。
+ * 書き込みはトランザクションで最新の配列に反映する（同時にスマホで取り込んでも消さない）。
+ * 何も変わらなければ null、変わったら更新後の photos を返す。
+ */
+export async function backfillThumbs(userId: string, landmarkId: string, photos: LandmarkPhoto[], max = 24): Promise<LandmarkPhoto[] | null> {
+  const targets = photos
+    .filter(p => p.storagePath && !p.thumbUrl && p.url.includes('firebasestorage'))
+    .slice(0, max);
+  if (targets.length === 0) return null;
+  const made: Record<string, Pick<LandmarkPhoto, 'thumbUrl' | 'thumbPath'>> = {};
+  for (const p of targets) {
+    try {
+      const res = await fetch(p.url);
+      if (!res.ok) continue;
+      const blob = await res.blob();
+      if (blob.size <= 150 * 1024) { made[p.storagePath] = { thumbUrl: p.url }; continue; }
+      const thumb = await resizeImage(new File([blob], 'photo.jpg', { type: blob.type || 'image/jpeg' }), THUMB_MAX_EDGE, 0.7);
+      const name = p.storagePath.split('/').pop()!.replace(/\.[^.]+$/, '');
+      const thumbPath = `landmarks/${userId}/${landmarkId}/${name}_t.jpg`;
+      const thumbRef = ref(storage, thumbPath);
+      await uploadBytes(thumbRef, thumb, { contentType: 'image/jpeg' });
+      made[p.storagePath] = { thumbUrl: await getDownloadURL(thumbRef), thumbPath };
+    } catch {
+      // 読めない写真は次の機会に
+    }
+  }
+  if (Object.keys(made).length === 0) return null;
+  const docRef = doc(db, 'landmarks', landmarkId);
+  return runTransaction(db, async tx => {
+    const snap = await tx.get(docRef);
+    const cur = ((snap.data()?.photos ?? []) as LandmarkPhoto[]);
+    const next = cur.map(p => (made[p.storagePath] && !p.thumbUrl ? { ...p, ...made[p.storagePath] } : p));
+    tx.update(docRef, { photos: next });
+    return next;
+  });
 }
 
 // アルバムから写真を1枚削除（配列の差分で書くので、スマホからの同時取り込みを消さない）
 export async function removeLandmarkPhoto(landmarkId: string, photo: LandmarkPhoto): Promise<void> {
   await updateDoc(doc(db, 'landmarks', landmarkId), { photos: arrayRemove(photo) });
   if (photo.storagePath) await deleteObject(ref(storage, photo.storagePath)).catch(() => {});
+  if (photo.thumbPath) await deleteObject(ref(storage, photo.thumbPath)).catch(() => {});
 }
 
 // img→canvasでGoogleURLをBlobに変換（fetchのCORS回避用）
