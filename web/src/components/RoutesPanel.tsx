@@ -5,6 +5,7 @@ import { createTag, deleteTag, updateRouteTags, updateRouteName, updateRouteMode
 const TAG_COLORS = ['#ef4444','#f97316','#f59e0b','#22c55e','#2563eb','#8b5cf6','#ec4899','#06b6d4'];
 
 import type { Car } from '../firebase/data';
+import { formatYen, fuelCostTitle, type FuelCostEstimate } from '../utils/carMetrics';
 
 interface Props {
   userId: string;
@@ -35,6 +36,8 @@ interface Props {
   onCarFilter: (id: string) => void;
   onDateFrom: (d: string) => void;
   onDateTo: (d: string) => void;
+  // ガソリン代の目安（車・燃費・単価が揃わなければ null）
+  fuelCostOf?: (route: Route) => FuelCostEstimate | null;
 }
 
 function formatDate(ms: number) {
@@ -49,7 +52,7 @@ export default function RoutesPanel({
   userId, routes, loading, selectedRoute, showAllRoutes,
   onSelect, onDelete, onShowAll, onCreateRoute, onOpenSettings, onOpenCars, onOpenActivity, onOpenPrefs, onOpenGapScan, onOpenStats,
   tags, onUpdateRoute, onTagsChange, activeCar, carWarning,
-  cars, carFilter, dateFrom, dateTo, onCarFilter, onDateFrom, onDateTo,
+  cars, carFilter, dateFrom, dateTo, onCarFilter, onDateFrom, onDateTo, fuelCostOf,
 }: Props) {
   const [search, setSearch]               = useState('');
   const [editingId, setEditingId]         = useState<string | null>(null);
@@ -347,6 +350,10 @@ export default function RoutesPanel({
                 <span>📏 {route.totalDistance.toFixed(1)}km</span>
                 <span>⚡ {route.avgSpeed.toFixed(0)}km/h</span>
                 <span>⏱ {formatDuration(route.startTime, route.endTime)}</span>
+                {(() => {
+                  const fc = fuelCostOf?.(route);
+                  return fc ? <span title={fuelCostTitle(fc)}>⛽ 約{formatYen(fc.yen)}</span> : null;
+                })()}
               </div>
               {route.tags.length > 0 && (
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 6 }}>

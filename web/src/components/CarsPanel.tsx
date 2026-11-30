@@ -11,6 +11,7 @@ import {
 import type { Car, FuelLog, MaintenanceLog, MaintenanceType, Route, TagDef } from '../firebase/data';
 import { deleteField } from 'firebase/firestore';
 import { resizeImage } from '../utils/imageResize';
+import { distanceInWindow, routeMatchesCarTag, enrichFuelLogs, kmSinceMaint, latestMaintLogIds, maintDueStatus, maintenanceDueItems, type MaintDueItem } from '../utils/carMetrics';
 
 const TAG_COLORS = ['#ef4444','#f97316','#f59e0b','#22c55e','#2563eb','#8b5cf6','#ec4899','#06b6d4'];
 
@@ -29,32 +30,11 @@ interface Props {
   onCarsChange: (cars: Car[]) => void;
   onRefreshRoutes?: () => Promise<void>;
   onWarningChange?: (hasWarning: boolean) => void;
+  // 整備の時期（最新記録ベース）。メイン画面のバナー表示用
+  onMaintenanceDue?: (items: MaintDueItem[]) => void;
 }
 
 type DetailTab = 'stats' | 'fuel' | 'maintenance';
-
-function haversineKm(a: {lat:number;lng:number}, b: {lat:number;lng:number}): number {
-  const R = 6371, dLat = (b.lat-a.lat)*Math.PI/180, dLng = (b.lng-a.lng)*Math.PI/180;
-  const x = Math.sin(dLat/2)**2 + Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLng/2)**2;
-  return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1-x));
-}
-
-// GPS点列の時間窓内の実走距離を計算（窓をまたぐ最初と最後の区間は時間比例で補間）
-function distanceInWindow(pts: {lat:number;lng:number;timestamp:number}[], t0: number, t1: number): number {
-  if (pts.length < 2) return 0;
-  let dist = 0;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i], b = pts[i+1];
-    if (b.timestamp <= t0 || a.timestamp >= t1) continue;
-    const segDist = haversineKm(a, b);
-    const segDur = b.timestamp - a.timestamp;
-    if (segDur <= 0) { dist += segDist; continue; }
-    const effStart = Math.max(a.timestamp, t0);
-    const effEnd = Math.min(b.timestamp, t1);
-    dist += segDist * (effEnd - effStart) / segDur;
-  }
-  return dist;
-}
 
 // date / datetime-local 入力用のローカル時刻文字列。
 // toISOString()はUTCのため、表示が9時間前になり保存のたびにタイムスタンプが
@@ -68,16 +48,6 @@ const toLocalDateTimeStr = (ts: number) => {
   const d = new Date(ts);
   return `${toLocalDateStr(ts)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 };
-
-// ルートのタグがcarTagIdと「同名」かどうかを判定（ID直接一致 + 名前一致の両方）
-function routeMatchesCarTag(routeTags: string[], allTags: TagDef[], carTagId: string): boolean {
-  const carTagName = allTags.find(t => t.id === carTagId)?.name;
-  return routeTags.some(id => {
-    if (id === carTagId) return true; // 削除済みtagIdがルートに残っている場合も対応
-    if (!carTagName) return false;
-    return allTags.find(t => t.id === id)?.name === carTagName; // 同名タグ対応
-  });
-}
 
 function calcCarStats(routes: Route[], allTags: TagDef[], carTagId?: string) {
   if (!carTagId) return { totalDistance: 0, maxSpeed: 0, avgSpeed: 0, routeCount: 0 };
@@ -109,40 +79,6 @@ function calcReport(routes: Route[], fuel: FuelLog[], from: number, to: number):
   };
 }
 
-type FuelLogEnriched = FuelLog & { distanceSince?: number; litersSince?: number; efficiency?: number };
-
-function enrichFuelLogs(logs: FuelLog[], routes: Route[], allTags: TagDef[], carTagId?: string): FuelLogEnriched[] {
-  const asc = [...logs].sort((a, b) => a.timestamp - b.timestamp);
-  return asc.map((log, i) => {
-    if (i === 0 || !log.isFull || !carTagId) return log;
-    let prevFullIdx = -1;
-    for (let j = i - 1; j >= 0; j--) { if (asc[j].isFull) { prevFullIdx = j; break; } }
-    if (prevFullIdx < 0) return log;
-    const prevFull = asc[prevFullIdx];
-    // GPS点の実座標で時間窓内の距離を計算（時間比例の誤差を排除）。車ルートのみ。
-    const distanceSince = routes
-      .filter(r => (r.mode ?? 'car') === 'car'
-        && routeMatchesCarTag(r.tags, allTags, carTagId)
-        && r.endTime > prevFull.timestamp
-        && r.startTime < log.timestamp)
-      .reduce((s, r) => {
-        if (r.points?.length >= 2) {
-          return s + distanceInWindow(r.points, prevFull.timestamp, log.timestamp);
-        }
-        // pointsがない場合のフォールバック（時間比例）
-        const effStart = Math.max(r.startTime, prevFull.timestamp);
-        const effEnd = Math.min(r.endTime, log.timestamp);
-        const dur = r.endTime - r.startTime;
-        if (dur <= 0 || effEnd <= effStart) return s;
-        return s + r.totalDistance * ((effEnd - effStart) / dur);
-      }, 0);
-    // 前回満タンの次〜今回満タンまでの全給油量（継ぎ足し含む）が正しい分母
-    const litersSince = asc.slice(prevFullIdx + 1, i + 1).reduce((s, l) => s + l.liters, 0);
-    const efficiency = distanceSince > 0 && litersSince > 0 ? distanceSince / litersSince : undefined;
-    return { ...log, distanceSince, litersSince, efficiency };
-  }).reverse();
-}
-
 function elapsedSince(ts: number) {
   const days = Math.floor((Date.now() - ts) / 86400000);
   if (days < 30) return `${days}日`;
@@ -151,22 +87,7 @@ function elapsedSince(ts: number) {
   return `${Math.floor(months / 12)}年${months % 12}ヶ月`;
 }
 
-function distanceSince(ts: number, routes: Route[], allTags: TagDef[], carTagId?: string) {
-  if (!carTagId) return 0;
-  return routes
-    .filter(r => routeMatchesCarTag(r.tags, allTags, carTagId) && r.startTime >= ts)
-    .reduce((s, r) => s + r.totalDistance, 0);
-}
-
-// 整備記録からの経過距離: 整備時オドメーター+現在総走行距離が揃えばその差、なければルート集計
-function kmSinceMaint(logOdometerKm: number | undefined, displayOdometer: number, ts: number, routes: Route[], allTags: TagDef[], carTagId?: string) {
-  if (logOdometerKm != null && displayOdometer > 0) {
-    return Math.max(0, displayOdometer - logOdometerKm);
-  }
-  return distanceSince(ts, routes, allTags, carTagId);
-}
-
-export default function CarsPanel({ open, onClose, userId, routes, tags, activeCar, onSetActiveCar, onTagsChange, onCarsChange, onRefreshRoutes, onWarningChange }: Props) {
+export default function CarsPanel({ open, onClose, userId, routes, tags, activeCar, onSetActiveCar, onTagsChange, onCarsChange, onRefreshRoutes, onWarningChange, onMaintenanceDue }: Props) {
   const [cars, setCars] = useState<Car[]>([]);
   const [loading, setLoading] = useState(true);
   const [, setPhotoRefresh] = useState(0); // triggers re-render after blob prefetch
@@ -244,27 +165,17 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
     type: 'oil', customLabel: '', itemType: '', date: toLocalDateStr(Date.now()), odometerKm: '', cost: '', notes: '', nextDueMonths: '', nextDueKm: '',
   });
 
+  // 同じ整備の最新記録だけで期限を判定（交換済みの古い記録で警告し続けないように）
   useEffect(() => {
-    if (!onWarningChange) return;
-    const anyWarning = cars.some(car => {
-      const mLogs = maintLogs[car.id!] || [];
-      const routesAfter = car.odometerSetAt != null
-        ? routes.filter(r => routeMatchesCarTag(r.tags, tags, car.tagId!) && r.startTime >= car.odometerSetAt!)
-        : [];
-      const distAfter = routesAfter.reduce((s, r) => s + r.totalDistance, 0);
-      const displayOdometer = car.odometerKm != null ? car.odometerKm + distAfter : calcCarStats(routes, tags, car.tagId).totalDistance;
-      return mLogs.some(log => {
-        const km = kmSinceMaint(log.odometerKm, displayOdometer, log.timestamp, routes, tags, car.tagId);
-        const months = Math.floor((Date.now() - log.timestamp) / 2592000000);
-        return (log.nextDueKm != null && km >= log.nextDueKm - 300) || (log.nextDueMonths != null && months >= log.nextDueMonths - 1);
-      });
-    });
-    onWarningChange(anyWarning);
-  }, [cars, maintLogs, routes, tags, onWarningChange]);
+    if (!onWarningChange && !onMaintenanceDue) return;
+    const items = maintenanceDueItems(cars, maintLogs, routes, tags);
+    onWarningChange?.(items.length > 0);
+    onMaintenanceDue?.(items);
+  }, [cars, maintLogs, routes, tags, onWarningChange, onMaintenanceDue]);
 
   // 警告バッジ用: パネルの開閉に関わらず起動時にメンテログを取得
   useEffect(() => {
-    if (!onWarningChange) return;
+    if (!onWarningChange && !onMaintenanceDue) return;
     let isMounted = true;
     getUserCars(userId).then(c => {
       if (!isMounted) return;
@@ -278,7 +189,7 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
       });
     }).catch(() => {});
     return () => { isMounted = false; };
-  }, [userId, onWarningChange]);
+  }, [userId, onWarningChange, onMaintenanceDue]);
 
   useEffect(() => {
     if (!open) return;
@@ -844,11 +755,9 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
             const sumLit = effIntervals.reduce((s, l) => s + (l.litersSince ?? 0), 0);
             const avgEff = sumLit > 0 ? sumDist / sumLit : null;
             const mLogs = maintLogs[car.id!] || [];
-            const hasWarning = mLogs.some(log => {
-              const km = kmSinceMaint(log.odometerKm, displayOdometer, log.timestamp, routes, tags, car.tagId);
-              const months = Math.floor((Date.now() - log.timestamp) / 2592000000);
-              return (log.nextDueKm != null && km >= log.nextDueKm - 300) || (log.nextDueMonths != null && months >= log.nextDueMonths - 1);
-            });
+            const latestMaint = latestMaintLogIds(mLogs);
+            const hasWarning = mLogs.some(log => latestMaint.has(log.id!)
+              && maintDueStatus(log, kmSinceMaint(log.odometerKm, displayOdometer, log.timestamp, routes, tags, car.tagId)) != null);
 
             return (
               <div key={car.id} style={{ borderBottom: '1px solid #e8eaed' }}>
@@ -1106,24 +1015,27 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                           const elapsed = elapsedSince(log.timestamp);
                           const kmDriven = kmSinceMaint(log.odometerKm, displayOdometer, log.timestamp, routes, tags, car.tagId);
                           const label = log.type === 'other' ? (log.customLabel || 'その他') : MAINTENANCE_LABELS[log.type];
-                          const nextMonthsOk = log.nextDueMonths ? Math.floor((Date.now() - log.timestamp) / 2592000000) < log.nextDueMonths - 1 : true;
-                          const nextKmOk = log.nextDueKm ? kmDriven < log.nextDueKm - 300 : true;
-                          const isWarning = !nextMonthsOk || !nextKmOk;
+                          // 同じ整備をその後にやり直していれば、古い記録の期限は見ない
+                          const isLatest = latestMaint.has(log.id!);
+                          const due = isLatest ? maintDueStatus(log, kmDriven) : null;
+                          const isWarning = due != null;
                           return (
                             <div key={log.id} style={{ borderRadius: 8, padding: '10px 12px', marginBottom: 8, border: `1px solid ${isWarning ? '#fca5a5' : '#e8eaed'}`, background: isWarning ? '#fff5f5' : '#fff' }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                                 <div>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                     <span style={{ fontSize: 13, fontWeight: 700, color: '#1f2937' }}>{label}</span>
-                                    {isWarning && <span style={{ fontSize: 10, background: '#ef4444', color: '#fff', borderRadius: 4, padding: '1px 5px' }}>要点検</span>}
+                                    {isWarning && <span style={{ fontSize: 10, background: due!.overdue ? '#ef4444' : '#f59e0b', color: '#fff', borderRadius: 4, padding: '1px 5px' }}>{due!.overdue ? '要点検' : 'そろそろ'}</span>}
+                                    {!isLatest && (log.nextDueMonths || log.nextDueKm) && <span style={{ fontSize: 10, background: '#f3f4f6', color: '#6b7280', borderRadius: 4, padding: '1px 5px' }}>次の記録あり</span>}
                                   </div>
                                   <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 2 }}>{new Date(log.timestamp).toLocaleDateString('ja-JP')}</div>
                                   <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>
                                     経過: <strong>{elapsed}</strong> / {kmDriven.toFixed(0)} km
                                   </div>
                                   {(log.nextDueMonths || log.nextDueKm) && (
-                                    <div style={{ fontSize: 11, color: isWarning ? '#ef4444' : '#9ca3af', marginTop: 2 }}>
+                                    <div style={{ fontSize: 11, color: due ? (due.overdue ? '#ef4444' : '#d97706') : '#9ca3af', marginTop: 2 }}>
                                       次回目安: {log.nextDueMonths && `${log.nextDueMonths}ヶ月`} {log.nextDueKm && `/ ${log.nextDueKm.toLocaleString()}km`}
+                                      {due && <span style={{ fontWeight: 600 }}>（{due.detail}）</span>}
                                     </div>
                                   )}
                                   <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2, display: 'flex', alignItems: 'center', gap: 4 }}>

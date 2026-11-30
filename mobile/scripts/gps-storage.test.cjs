@@ -505,3 +505,43 @@ test('enabling RaceBox outside a recording does not connect until the next recor
   await settle();
   assert.equal(ble.connects, 0);
 });
+
+test('maintenance due: only the latest log of each kind counts; km and calendar months', () => {
+  const m = environment().load('utils/carMetrics.ts');
+  const DAY = 86400000, now = new Date(2026, 11, 5).getTime();
+  const car = { id: 'c1', userId: 'u', nickname: 'ハチロク', tagId: 't1', createdAt: 0 };
+  const tags = [{ id: 't1', userId: 'u', name: 'GR86', color: '#f00' }];
+  const old = { id: 'old', carId: 'c1', type: 'oil', timestamp: now - 400 * DAY, nextDueMonths: 6 };
+  const cur = { id: 'cur', carId: 'c1', type: 'oil', timestamp: new Date(2026, 5, 15).getTime(), nextDueMonths: 6 };
+  assert.deepEqual([...m.latestMaintLogIds([old, cur])], ['cur']);
+  const items = m.maintenanceDueItems([car], { c1: [old, cur] }, [], tags, now);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].detail, '期限まであと10日');
+  assert.equal(items[0].overdue, false);
+  // オドメーター未記録: 整備後のルート距離で数える
+  const km = { id: 'km', carId: 'c1', type: 'tire', timestamp: now - 30 * DAY, nextDueKm: 1000 };
+  const routes = [{ tags: ['t1'], startTime: now - 10 * DAY, endTime: now - 10 * DAY + 3600000, totalDistance: 1100 }];
+  const st = m.maintenanceDueItems([car], { c1: [km] }, routes, tags, now)[0];
+  assert.equal(st.overdue, true);
+  assert.equal(st.detail, '100km超過');
+});
+
+test('fuel cost estimate: distance / avg km/L x price at route time', () => {
+  const m = environment().load('utils/carMetrics.ts');
+  const car = { id: 'c1', userId: 'u', nickname: 'ハチロク', tagId: 't1', createdAt: 0 };
+  const tags = [{ id: 't1', userId: 'u', name: 'GR86', color: '#f00' }];
+  const logs = [
+    { carId: 'c1', timestamp: 1000, liters: 35, isFull: true, pricePerLiter: 170 },
+    { carId: 'c1', timestamp: 5000, liters: 20, isFull: true, totalCost: 3600 },
+  ];
+  const routes = [{ tags: ['t1'], startTime: 2000, endTime: 3000, totalDistance: 300 }];
+  const r = { tags: ['t1'], startTime: 6000, endTime: 7000, totalDistance: 45 };
+  const hit = m.carForRoute(r, [car], tags);
+  assert.deepEqual(hit, { car, assumed: false });
+  const e = m.estimateFuelCost(r, hit.car, hit.assumed, logs, routes, tags);
+  assert.ok(Math.abs(e.kmPerL - 15) < 1e-9);
+  assert.ok(Math.abs(e.yen - 540) < 1e-6); // 3L × 180円
+  assert.equal(m.formatYen(1234), '1,230円');
+  assert.equal(m.carForRoute({ ...r, tags: [] }, [car], tags).assumed, true);
+  assert.equal(m.carForRoute({ ...r, mode: 'walk' }, [car], tags), null);
+});

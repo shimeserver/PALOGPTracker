@@ -11,6 +11,7 @@ import { categorizeByName, placeTypeToCategory, SPOT_CATEGORIES } from '../utils
 import { corridorRoute } from '../utils/osmCorridor';
 import ElevationProfile, { hasElevationData } from './ElevationProfile';
 import DensityOverlay from './DensityOverlay';
+import { formatYen, fuelCostTitle, type FuelCostEstimate } from '../utils/carMetrics';
 
 function haversineKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const R = 6371;
@@ -139,10 +140,14 @@ interface Props {
   // ルート新規作成: 値が変わるたびに作成モード（スタート地点の指定）に入る
   createToken?: number;
   onRouteCreated?: (route: Route) => void;
+  // ガソリン代の目安（車・燃費・単価が揃わなければ null）
+  fuelCostOf?: (route: Route) => FuelCostEstimate | null;
+  // 給油記録を追加した（ガソリン代の目安の再計算用）
+  onFuelLogged?: () => void;
 }
 
 const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
-  function RouteMapView({ route: routeProp, allRoutes, userId, mapSettings, onMapSettings, onMapRightClick, pinDragMode, onUpdateRoute, cars = [], createToken = 0, onRouteCreated }, ref) {
+  function RouteMapView({ route: routeProp, allRoutes, userId, mapSettings, onMapSettings, onMapRightClick, pinDragMode, onUpdateRoute, cars = [], createToken = 0, onRouteCreated, fuelCostOf, onFuelLogged }, ref) {
     // 一から作成中のルート（未保存の下書き）。存在する間は地図・編集UIの対象になり、
     // 既存ルートの編集と同じツール（➕延長・✂️区間修正・↺）でそのまま形を作れる
     const [draft, setDraft] = useState<Route | null>(null);
@@ -452,6 +457,7 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
         if (totalCost !== undefined) logData.totalCost = totalCost;
         if (fuelForm.notes.trim()) logData.notes = fuelForm.notes.trim();
         await addFuelLog(fuelForm.carId, logData);
+        onFuelLogged?.();
         setFuelModal(null);
         alert(`⛽ ${fuelModal.name} の給油記録を保存しました`);
       } catch (e) {
@@ -914,6 +920,9 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
       }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [route?.id, isAllMode, allRoutes.length]);
+
+    // 下書き（作成中）は保存前なので出さない
+    const fuelEstimate = route && !draft && fuelCostOf ? fuelCostOf(route) : null;
 
     const displayed = useMemo(
       () => route ? (playback ? route.points.slice(0, playIndex + 1) : route.points) : [],
@@ -1433,6 +1442,9 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
               <span style={{ color:'#1f2937', fontWeight:700, fontSize:14 }}>{route.name || '（無名）'}</span>
               <span style={{ color:'#6b7280', fontSize:12 }}>
                 {route.totalDistance.toFixed(1)}km | 平均 {route.avgSpeed.toFixed(0)}km/h | 最高 {route.maxSpeed.toFixed(0)}km/h
+                {fuelEstimate && (
+                  <span title={fuelCostTitle(fuelEstimate)} style={{ cursor: 'help' }}> | ⛽ 約{formatYen(fuelEstimate.yen)}</span>
+                )}
               </span>
             </div>
             {!playback ? (
