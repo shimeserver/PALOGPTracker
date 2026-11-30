@@ -163,6 +163,77 @@ export function attemptPath(points: TrackPoint[], at: Pick<SegmentAttempt, 'star
   return path;
 }
 
+// ── 途中停車の判定（コンビニ等に寄った記録をランキングから外すため） ──
+
+export const STOP_RADIUS_M = 40;           // この範囲にとどまっていたら「止まっていた」
+export const DEFAULT_STOP_FILTER_MIN = 5;  // 既定: 途中で5分以上止まった記録は除外（信号待ち・渋滞は数分なので残る）
+
+function distM(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const kx = 111320 * Math.cos(((a.lat + b.lat) / 2) * Math.PI / 180);
+  return Math.hypot((a.lng - b.lng) * kx, (a.lat - b.lat) * M_PER_DEG_LAT);
+}
+
+// 区間の途中（スタート円を出てからゴール円に入るまで）で一番長く止まっていた時間
+export function longestStopMs(points: TrackPoint[], at: Pick<SegmentAttempt, 'startIdx' | 'endIdx'>): number {
+  const from = at.startIdx + 1, to = at.endIdx; // 円の外にある点だけを見る
+  if (to < from) return 0;
+  let longest = 0;
+  let anchor = points[from], last = anchor;
+  for (let k = from + 1; k <= to; k++) {
+    const p = points[k];
+    if (distM(anchor, p) <= STOP_RADIUS_M) { last = p; continue; }
+    longest = Math.max(longest, last.timestamp - anchor.timestamp);
+    anchor = p; last = p;
+  }
+  return Math.max(longest, last.timestamp - anchor.timestamp);
+}
+
+// 記録の識別子（手動で除外/含めるの保存用）
+export function runKey(routeId: string | undefined, startTime: number): string {
+  return `${routeId ?? 'local'}@${Math.round(startTime / 1000)}`;
+}
+
+export type RunOverride = 'in' | 'out';
+
+// ランキング・ベストから外すか: 手動の指定が優先、なければ途中停車の長さで判定
+export function isRunExcluded(stopMs: number, key: string, stopFilterMin: number | undefined, overrides?: Record<string, RunOverride>): boolean {
+  const o = overrides?.[key];
+  if (o === 'out') return true;
+  if (o === 'in') return false;
+  const min = stopFilterMin ?? DEFAULT_STOP_FILTER_MIN;
+  return min > 0 && stopMs >= min * 60000;
+}
+
+// ── ゴースト対決用 ──
+
+export interface TimelinePoint { t: number; lat: number; lng: number; }
+
+// 区間の通過部分を「出発からの経過時間」つきの点列にする
+export function attemptTimeline(points: TrackPoint[], at: SegmentAttempt): TimelinePoint[] {
+  const path = attemptPath(points, at);
+  const out: TimelinePoint[] = [{ t: 0, ...path[0] }];
+  for (let k = at.startIdx + 1; k <= at.endIdx; k++) {
+    out.push({ t: Math.max(0, points[k].timestamp - at.startTime), lat: points[k].lat, lng: points[k].lng });
+  }
+  out.push({ t: at.durationMs, ...path[path.length - 1] });
+  return out;
+}
+
+// 経過時間 t のときの位置（ゴール後はゴール地点）
+export function positionOnTimeline(tl: TimelinePoint[], t: number): { lat: number; lng: number } {
+  if (t <= 0) return tl[0];
+  const lastP = tl[tl.length - 1];
+  if (t >= lastP.t) return lastP;
+  let lo = 0, hi = tl.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (tl[mid].t <= t) lo = mid; else hi = mid;
+  }
+  const a = tl[lo], b = tl[hi];
+  const f = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0;
+  return { lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f };
+}
+
 export function gateDistanceM(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const p = toLocal({ ...a, radiusM: 0 })(b);
   return Math.hypot(p.x, p.y);
