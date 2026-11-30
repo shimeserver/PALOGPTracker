@@ -5,11 +5,12 @@ import { routesInYear, yearsWithData, yearRange, longestDay, monthlyKm, newRoads
 import { cachedPrefsByRoute } from '../utils/prefectures';
 import { formatYen, logPricePerLiter, type FuelCostEstimate } from '../utils/carMetrics';
 
-// 年間ふりかえり: 総距離・最長移動日・ガソリン代・新しく走った場所（道・都道府県・スポット）
+// 年間ふりかえり: 総距離・最長移動日・ガソリン代・新しく走った場所（道・都道府県・スポット）。
+// 走行ダッシュボードの中に表示する（12月は一番上、それ以外の月は一番下に畳んで置く）
 
 interface Props {
-  open: boolean;
-  onClose: () => void;
+  visible: boolean;      // 表示中だけ重い計算をする
+  defaultYear: number;
   userId: string;
   routes: Route[];
   fuelCostOf: (route: Route) => FuelCostEstimate | null;
@@ -31,9 +32,10 @@ function formatHours(ms: number) {
   return h > 0 ? `${h}時間${m}分` : `${m}分`;
 }
 
-export default function YearReviewPanel({ open, onClose, userId, routes, fuelCostOf, fuelLogsByCar, onShowRoute, onShowPaths }: Props) {
+export default function YearReviewSection({ visible, defaultYear, userId, routes, fuelCostOf, fuelLogsByCar, onShowRoute, onShowPaths }: Props) {
+  const open = visible;
   const years = useMemo(() => yearsWithData(routes), [routes]);
-  const [year, setYear] = useState(() => new Date().getFullYear());
+  const [year, setYear] = useState(defaultYear);
   const [landmarks, setLandmarks] = useState<Landmark[]>([]);
   const [roads, setRoads] = useState<NewRoads | null>(null);
   const [newPrefs, setNewPrefs] = useState<{ name: string; first: number }[] | null>(null);
@@ -45,7 +47,7 @@ export default function YearReviewPanel({ open, onClose, userId, routes, fuelCos
 
   const pointsLoading = routes.some(r => (!r.points || r.points.length === 0) && (r.pointCount ?? 0) > 0);
 
-  // 重い計算（新しく走った道・都道府県）はパネルを先に出してから
+  // 重い計算（新しく走った道・都道府県）は画面を先に出してから
   useEffect(() => {
     if (!open) return;
     setRoads(null);
@@ -105,22 +107,16 @@ export default function YearReviewPanel({ open, onClose, userId, routes, fuelCos
   const yearOptions = years.includes(year) ? years : [year, ...years];
 
   return (
-    <>
-      <div style={s.overlay} onClick={e => { if (e.clientX < 360) onClose(); }} />
-      <div style={s.panel}>
-        <div style={s.header}>
-          <h3 style={{ color: '#1f2937', fontSize: 17, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 10 }}>
-            🎉
-            <select value={year} onChange={e => setYear(Number(e.target.value))} style={s.yearSelect}>
-              {yearOptions.map(y => <option key={y} value={y}>{y}年</option>)}
-            </select>
-            のふりかえり
-          </h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: 18 }}>✕</button>
-        </div>
-
-        <div style={s.body}>
-          <div style={{ maxWidth: 960, margin: '0 auto' }}>
+    <div style={{ marginBottom: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+        <span style={{ fontSize: 18 }}>🎉</span>
+        <select value={year} onChange={e => setYear(Number(e.target.value))} style={s.yearSelect}>
+          {yearOptions.map(y => <option key={y} value={y}>{y}年</option>)}
+        </select>
+        <span style={{ color: '#1f2937', fontSize: 16, fontWeight: 700 }}>のふりかえり</span>
+      </div>
+      <div>
+          <div>
             {pointsLoading && <p style={{ color: '#d97706', fontSize: 12, marginBottom: 10 }}>⏳ ルートの点データを読み込み中です。「新しく走った道」は読み込み後に増えることがあります。</p>}
             {yr.length === 0 ? (
               <div style={{ ...s.card, textAlign: 'center', color: '#9ca3af', padding: 40 }}>{year}年の記録はありません</div>
@@ -149,7 +145,7 @@ export default function YearReviewPanel({ open, onClose, userId, routes, fuelCos
                         <div style={s.heroValue}>{formatDayJa(day.day)}<span style={s.heroUnit}> {Math.round(day.km).toLocaleString()} km</span></div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
                           {day.routes.map(r => (
-                            <button key={r.id} onClick={() => { onShowRoute(r); onClose(); }} style={s.chipBtn} title="地図で開く">
+                            <button key={r.id} onClick={() => onShowRoute(r)} style={s.chipBtn} title="地図で開く">
                               {r.name || '（無名）'} <span style={{ color: '#9ca3af' }}>{r.totalDistance.toFixed(0)}km</span>
                             </button>
                           ))}
@@ -187,7 +183,7 @@ export default function YearReviewPanel({ open, onClose, userId, routes, fuelCos
                         </div>
                         {roads.paths.length > 0 && (
                           <button
-                            onClick={() => { onShowPaths(roads.paths, `${year}年に新しく走った道`); onClose(); }}
+                            onClick={() => onShowPaths(roads.paths, `${year}年に新しく走った道`)}
                             style={{ ...s.chipBtn, marginTop: 8, background: '#7c3aed', color: '#fff', borderColor: '#7c3aed' }}
                           >🗺 地図で見る</button>
                         )}
@@ -244,18 +240,13 @@ export default function YearReviewPanel({ open, onClose, userId, routes, fuelCos
               </>
             )}
           </div>
-        </div>
       </div>
-    </>
+    </div>
   );
 }
 
 const s: Record<string, React.CSSProperties> = {
-  overlay: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', zIndex: 2000 },
-  panel: { position: 'fixed', top: 0, left: 360, right: 0, height: '100vh', background: '#f4f6f9', zIndex: 2001, display: 'flex', flexDirection: 'column', boxShadow: '0 4px 32px rgba(0,0,0,0.18)', borderLeft: '1px solid #e8eaed' },
-  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 24px', borderBottom: '1px solid #e8eaed', flexShrink: 0, background: '#fff' },
   yearSelect: { fontSize: 16, fontWeight: 700, color: '#1f2937', border: '1.5px solid #e8eaed', borderRadius: 8, padding: '4px 8px', background: '#fff' },
-  body: { flex: 1, overflowY: 'auto', padding: 20 },
   card: { background: '#fff', borderRadius: 12, padding: '16px 18px', border: '1px solid #e8eaed' },
   hero: { borderRadius: 14, padding: '18px 20px', border: '1px solid #e8eaed', minHeight: 120 },
   heroLabel: { fontSize: 13, fontWeight: 700, color: '#6b7280', marginBottom: 6 },

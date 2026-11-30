@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Route, Car, TagDef } from '../firebase/data';
+import type { Route, Car, TagDef, FuelLog } from '../firebase/data';
+import YearReviewSection from './YearReviewSection';
+import type { FuelCostEstimate } from '../utils/carMetrics';
 import type { HighwayGeom } from '../data/highways';
 import type { SapaGeom } from '../data/sapa';
 
@@ -15,6 +17,12 @@ interface Props {
   routes: Route[];
   cars: Car[];
   tags: TagDef[];
+  // 年間ふりかえり用
+  userId: string;
+  fuelCostOf: (route: Route) => FuelCostEstimate | null;
+  fuelLogsByCar: Record<string, FuelLog[]>;
+  onShowRoute: (route: Route) => void;
+  onShowPaths: (paths: { lat: number; lng: number }[][], label: string) => void;
 }
 
 // ---- 走破率: 走行軌跡を約250mグリッドに落とし、路線サンプル点の近傍ヒットで判定 ----
@@ -128,7 +136,11 @@ const dayKey = (ms: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-export default function StatsPanel({ open, onClose, routes, cars, tags }: Props) {
+export default function StatsPanel({ open, onClose, routes, cars, tags, userId, fuelCostOf, fuelLogsByCar, onShowRoute, onShowPaths }: Props) {
+  // 年間ふりかえり: 12月はダッシュボードの一番上に開いて出す。それ以外の月は一番下に畳んで置き、開くと前年分
+  const nowDate = new Date();
+  const isDecember = nowDate.getMonth() === 11;
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [highways, setHighways] = useState<HighwayGeom[] | null>(null);
   const [sapas, setSapas] = useState<SapaGeom[] | null>(null);
   const [year, setYear] = useState(() => new Date().getFullYear());
@@ -253,6 +265,18 @@ export default function StatsPanel({ open, onClose, routes, cars, tags }: Props)
         </div>
         <div style={s.body}>
           <div style={{ maxWidth: 1040, margin: '0 auto' }}>
+            {isDecember && (
+              <YearReviewSection
+                visible={open}
+                defaultYear={nowDate.getFullYear()}
+                userId={userId}
+                routes={routes}
+                fuelCostOf={fuelCostOf}
+                fuelLogsByCar={fuelLogsByCar}
+                onShowRoute={r => { onShowRoute(r); onClose(); }}
+                onShowPaths={(paths, label) => { onShowPaths(paths, label); onClose(); }}
+              />
+            )}
 
             {/* サマリータイル */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 16 }}>
@@ -463,6 +487,27 @@ export default function StatsPanel({ open, onClose, routes, cars, tags }: Props)
                 )}
               </div>
             </div>
+
+            {!isDecember && (
+              <div style={{ marginTop: 16 }}>
+                {!reviewOpen ? (
+                  <button onClick={() => setReviewOpen(true)} style={{ width: '100%', padding: '12px', background: '#fff', border: '1px dashed #c4b5fd', borderRadius: 12, color: '#7c3aed', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+                    🎉 年間ふりかえりを見る
+                  </button>
+                ) : (
+                  <YearReviewSection
+                    visible={open}
+                    defaultYear={routes.some(r => new Date(r.startTime).getFullYear() === nowDate.getFullYear() - 1) ? nowDate.getFullYear() - 1 : nowDate.getFullYear()}
+                    userId={userId}
+                    routes={routes}
+                    fuelCostOf={fuelCostOf}
+                    fuelLogsByCar={fuelLogsByCar}
+                    onShowRoute={r => { onShowRoute(r); onClose(); }}
+                    onShowPaths={(paths, label) => { onShowPaths(paths, label); onClose(); }}
+                  />
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

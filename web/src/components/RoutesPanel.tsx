@@ -23,7 +23,6 @@ interface Props {
   onOpenPrefs: () => void;
   onOpenGapScan: () => void;
   onOpenStats: () => void;
-  onOpenYearReview: () => void;
   carWarning?: boolean;
   tags: TagDef[];
   onUpdateRoute: (route: Route) => void;
@@ -51,7 +50,7 @@ function formatDuration(start: number, end: number) {
 
 export default function RoutesPanel({
   userId, routes, loading, selectedRoute, showAllRoutes,
-  onSelect, onDelete, onShowAll, onCreateRoute, onOpenSettings, onOpenCars, onOpenActivity, onOpenPrefs, onOpenGapScan, onOpenStats, onOpenYearReview,
+  onSelect, onDelete, onShowAll, onCreateRoute, onOpenSettings, onOpenCars, onOpenActivity, onOpenPrefs, onOpenGapScan, onOpenStats,
   tags, onUpdateRoute, onTagsChange, activeCar, carWarning,
   cars, carFilter, dateFrom, dateTo, onCarFilter, onDateFrom, onDateTo, fuelCostOf,
 }: Props) {
@@ -191,8 +190,7 @@ export default function RoutesPanel({
           </span>
         )}
         {!activeCar && <div style={{ flex: 1 }} />}
-        <button style={styles.iconBtn} onClick={onOpenYearReview} title="年間ふりかえり（総距離・最長移動日・ガソリン代・新しく走った道）">🎉</button>
-        <button style={styles.iconBtn} onClick={onOpenStats} title="走行ダッシュボード（高速走破率・カレンダー・時間帯・車種別）">📊</button>
+        <button style={styles.iconBtn} onClick={onOpenStats} title="走行ダッシュボード（高速走破率・カレンダー・時間帯・車種別・年間ふりかえり）">📊</button>
         <button style={styles.iconBtn} onClick={onOpenGapScan} title="ギャップ点検（飛びが残っているルートを一覧・一括修復）">🩹</button>
         <button style={styles.iconBtn} onClick={onOpenActivity} title="活動統計">🏃</button>
         <button style={styles.iconBtn} onClick={onOpenPrefs} title="都道府県制覇マップ">🗾</button>
