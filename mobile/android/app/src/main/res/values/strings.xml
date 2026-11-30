@@ -1,5 +1,4 @@
 <resources>
   <string name="app_name">PALOGPTracker</string>
   <string name="expo_splash_screen_resize_mode" translatable="false">contain</string>
-  <string name="widget_recordwidget_description" translatable="false">ワンタップで記録の開始・停止</string>
 </resources>
