@@ -20,6 +20,7 @@ import { loadCachedRoutes, saveRoutesCache, mergeRoutes } from '../../src/utils/
 import { Car, FuelLog, MaintenanceLog, MaintenanceType, MAINTENANCE_LABELS } from '../../src/types';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import HelpModal from '../../src/components/HelpModal';
+import { carTagIdSet, enrichFuelLogs, latestMaintLogIds, maintDueStatus, maintenanceDueItems, kmSinceMaint } from '../../src/utils/carMetrics';
 
 interface PeriodStats { km: number; calories: number; steps?: number; }
 interface ActivityStats {
@@ -61,44 +62,6 @@ function calcReport(routes: RouteMetadata[], fuel: FuelLog[], from: number, to: 
   };
 }
 
-// 車のタグ（同名タグを含む）のID集合を返す
-function carTagIdSet(userTags: TagDef[], carTagId?: string): Set<string> {
-  if (!carTagId) return new Set();
-  const t = userTags.find(x => x.id === carTagId);
-  if (!t) return new Set([carTagId]);
-  return new Set(userTags.filter(x => x.name === t.name).map(x => x.id!).filter(Boolean));
-}
-
-type FuelLogEnriched = FuelLog & { distanceSince?: number; litersSince?: number; efficiency?: number };
-
-// 満タン法: 満タン給油ごとに「前回満タンからの走行距離 ÷ その区間の全給油量」で燃費を算出。
-// 途中の継ぎ足し（非満タン）給油量も分母に含めるのが正しい満タン法。
-// ルートはメタデータのみ（GPS点なし）のため時間比例で距離を按分する。
-function enrichFuelLogs(logs: FuelLog[], routes: RouteMetadata[], tagIds: Set<string>): FuelLogEnriched[] {
-  const asc = [...logs].sort((a, b) => a.timestamp - b.timestamp);
-  return asc.map((log, i) => {
-    if (i === 0 || !log.isFull || tagIds.size === 0) return log;
-    let prevFullIdx = -1;
-    for (let j = i - 1; j >= 0; j--) { if (asc[j].isFull) { prevFullIdx = j; break; } }
-    if (prevFullIdx < 0) return log;
-    const prevFull = asc[prevFullIdx];
-    // 車ルートのみ・時間窓内の距離を時間比例で合算
-    const distanceSince = routes
-      .filter(r => (r.mode ?? 'car') === 'car' && (r.tags ?? []).some(t => tagIds.has(t)) && r.endTime > prevFull.timestamp && r.startTime < log.timestamp)
-      .reduce((s, r) => {
-        const effStart = Math.max(r.startTime, prevFull.timestamp);
-        const effEnd = Math.min(r.endTime, log.timestamp);
-        const dur = r.endTime - r.startTime;
-        if (dur <= 0 || effEnd <= effStart) return s;
-        return s + r.totalDistance * ((effEnd - effStart) / dur);
-      }, 0);
-    // 前回満タンの次〜今回満タンまでの全給油量（継ぎ足し含む）
-    const litersSince = asc.slice(prevFullIdx + 1, i + 1).reduce((s, l) => s + l.liters, 0);
-    const efficiency = distanceSince > 0 && litersSince > 0 ? distanceSince / litersSince : undefined;
-    return { ...log, distanceSince, litersSince, efficiency };
-  }).reverse();
-}
-
 const CARS_HELP = [
   { q: '愛車の追加方法は？', a: '「＋ 愛車を追加」ボタンから車名・メーカー・タグカラーなどを入力して登録できます。' },
   { q: 'アクティブ車とは？', a: '現在記録中のルートに紐づく車です。タップで切り替えられます。' },
@@ -135,7 +98,7 @@ function useToast() {
 
 export default function CarsScreen() {
   const { user } = useAuthStore();
-  const { activeCar, setActiveCar, setMaintenanceWarning } = useCarStore();
+  const { activeCar, setActiveCar, setMaintenanceDue } = useCarStore();
   const { toast, show: showToast } = useToast();
   const [cars, setCars] = useState<Car[]>([]);
   const [loading, setLoading] = useState(true);
@@ -262,16 +225,6 @@ export default function CarsScreen() {
   }, [user?.uid]);
 
 
-  // odometerSetAt 以降の走行距離を allRoutes からローカル計算（追加フェッチ不要）
-  const carDistanceAfter = useCallback((car: Car): number => {
-    if (car.odometerSetAt == null) return 0;
-    const ids = carTagIdSet(userTags, car.tagId);
-    if (ids.size === 0) return 0;
-    return allRoutes
-      .filter(r => (r.tags ?? []).some(t => ids.has(t)) && r.startTime >= car.odometerSetAt!)
-      .reduce((s, r) => s + r.totalDistance, 0);
-  }, [allRoutes, userTags]);
-
   // タブフォーカス時にサーバーから強制再フェッチ（30秒クールダウン）: 車 + ルート
   const lastFocusFetchRef = useRef(0);
   useFocusEffect(useCallback(() => {
@@ -297,22 +250,12 @@ export default function CarsScreen() {
     });
   }, [cars.map(c => c.id).join(',')]);
 
-  // 整備警告をグローバルストアに同期（タブアイコンバッジ用）
+  // 整備の時期をグローバルストアに同期（タブのバッジ・記録画面のバナー用）。
+  // 同じ整備の最新記録だけで判定する（交換済みの古い記録で警告し続けないように）
   useEffect(() => {
-    const anyWarning = cars.some(car => {
-      const mLogs = maintLogs[car.id!] || [];
-      const kmDriven = car.odometerKm != null ? car.odometerKm + carDistanceAfter(car) : 0;
-      return mLogs.some(log => {
-        const monthsElapsed = Math.floor((Date.now() - log.timestamp) / 2592000000);
-        if (log.nextDueMonths && monthsElapsed >= log.nextDueMonths - 1) return true;
-        if (log.nextDueKm && log.odometerKm && kmDriven > 0) {
-          return (kmDriven - log.odometerKm) >= log.nextDueKm - 300;
-        }
-        return false;
-      });
-    });
-    setMaintenanceWarning(anyWarning);
-  }, [cars, maintLogs, carDistanceAfter, setMaintenanceWarning]);
+    if (cars.some(c => !maintLogs[c.id!])) return; // 全車の整備記録が揃ってから（途中で消えないように）
+    setMaintenanceDue(maintenanceDueItems(cars, maintLogs, allRoutes, userTags));
+  }, [cars, maintLogs, allRoutes, userTags, setMaintenanceDue]);
 
   const loadFuel = async (carId: string, force = false) => {
     if (fuelLogs[carId] && !force) return;
@@ -714,16 +657,12 @@ export default function CarsScreen() {
           const sumLit = effIntervals.reduce((s, l) => s + (l.litersSince ?? 0), 0);
           const avgEff = sumLit > 0 ? sumDist / sumLit : null;
 
-          // 警告チェック: 期限1ヶ月前 or 300km前から警告
-          const hasWarning = mLogs.some(log => {
-            const monthsElapsed = Math.floor((Date.now() - log.timestamp) / 2592000000);
-            if (log.nextDueMonths && monthsElapsed >= log.nextDueMonths - 1) return true;
-            if (log.nextDueKm && log.odometerKm && kmDriven > 0) {
-              const kmSince = kmDriven - log.odometerKm;
-              if (kmSince >= log.nextDueKm - 300) return true;
-            }
-            return false;
-          });
+          // 警告チェック: 期限30日前 or 残り300kmから。同じ整備の最新記録だけを見る
+          const latestMaint = latestMaintLogIds(mLogs);
+          const maintDue = (log: MaintenanceLog) => latestMaint.has(log.id!)
+            ? maintDueStatus(log, kmSinceMaint(log, kmDriven, car, allRoutes, userTags))
+            : null;
+          const hasWarning = mLogs.some(log => maintDue(log) != null);
 
           return (
             <View key={car.id} style={[styles.carCard, isActive && styles.carCardActive]}>
@@ -960,16 +899,15 @@ export default function CarsScreen() {
                       {mLogs.map(log => {
                         const label = log.type === 'other' ? (log.customLabel || 'その他') : MAINTENANCE_LABELS[log.type];
                         const elapsed = elapsedSince(log.timestamp);
-                        const monthsElapsed = Math.floor((Date.now() - log.timestamp) / 2592000000);
-                        const warnMonths = !!(log.nextDueMonths && monthsElapsed >= log.nextDueMonths - 1);
-                        const warnKm = !!(log.nextDueKm && log.odometerKm && kmDriven > 0 && (kmDriven - log.odometerKm) >= log.nextDueKm - 300);
-                        const isWarning = warnMonths || warnKm;
+                        const due = maintDue(log);
+                        const isWarning = due != null;
+                        const dueColor = due ? { color: due.overdue ? '#ef4444' : '#d97706', fontWeight: '700' as const } : undefined;
                         return (
                           <TouchableOpacity key={log.id} style={[styles.logItem, isWarning ? styles.logItemWarning : undefined]} onPress={() => handleOpenEditMaint(car.id!, log)} onLongPress={() => handleDeleteMaint(car.id!, log)}>
                             <View style={{ flex: 1 }}>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                                 <Text style={styles.logMain}>{label}</Text>
-                                {isWarning && <View style={styles.warnBadge}><Text style={styles.warnBadgeText}>要点検</Text></View>}
+                                {due && <View style={[styles.warnBadge, !due.overdue && { backgroundColor: '#f59e0b' }]}><Text style={styles.warnBadgeText}>{due.overdue ? '要点検' : 'そろそろ'}</Text></View>}
                               </View>
                               <Text style={styles.logDate}>{new Date(log.timestamp).toLocaleDateString('ja-JP')}</Text>
                               <Text style={styles.logSub}>経過: {elapsed}</Text>
@@ -977,13 +915,14 @@ export default function CarsScreen() {
                               {log.odometerKm && kmDriven > 0 && (() => {
                                 const kmSince = kmDriven - log.odometerKm;
                                 return kmSince > 0 ? (
-                                  <Text style={[styles.logSub, warnKm ? { color: '#ef4444', fontWeight: '700' } : undefined]}>
+                                  <Text style={[styles.logSub, dueColor]}>
                                     前回から: +{Math.round(kmSince).toLocaleString()} km
                                   </Text>
                                 ) : null;
                               })()}
-                              {log.nextDueMonths && <Text style={[styles.logSub, warnMonths ? { color: '#ef4444' } : undefined]}>次回目安: {log.nextDueMonths}ヶ月後</Text>}
-                              {log.nextDueKm && <Text style={[styles.logSub, warnKm ? { color: '#ef4444' } : undefined]}>次回目安: +{log.nextDueKm.toLocaleString()}km</Text>}
+                              {log.nextDueMonths && <Text style={styles.logSub}>次回目安: {log.nextDueMonths}ヶ月後</Text>}
+                              {log.nextDueKm && <Text style={styles.logSub}>次回目安: +{log.nextDueKm.toLocaleString()}km</Text>}
+                              {due && <Text style={[styles.logSub, dueColor]}>→ {due.detail}</Text>}
                             </View>
                             <Text style={styles.logDelete}>長押し削除</Text>
                           </TouchableOpacity>

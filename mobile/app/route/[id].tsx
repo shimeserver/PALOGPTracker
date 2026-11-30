@@ -3,7 +3,9 @@ import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Modal, Tex
 import { useLocalSearchParams } from 'expo-router';
 import WebView from 'react-native-webview';
 import { getRoute, updateRoute } from '../../src/firebase/routes';
-import { getUserTags, getUserCars, addFuelLog } from '../../src/firebase/cars';
+import { getUserTags, getUserCars, addFuelLog, getFuelLogs } from '../../src/firebase/cars';
+import { loadCachedRoutes } from '../../src/utils/routeCache';
+import { carForRoute, estimateFuelCost, formatYen, FuelCostEstimate } from '../../src/utils/carMetrics';
 import { saveLandmark, getUserLandmarks, recordVisit, recordVisitOnly } from '../../src/firebase/landmarks';
 import { Route, TrackingMode } from '../../src/types';
 import { useAuthStore } from '../../src/store/authStore';
@@ -191,6 +193,10 @@ export default function RouteDetailScreen() {
   const [userTags, setUserTags] = useState<{ id: string; name: string; color: string }[]>([]);
   const [savingMode, setSavingMode] = useState(false);
 
+  // ガソリン代の目安（車・燃費・単価が揃わなければ null）
+  const [fuelCost, setFuelCost] = useState<FuelCostEstimate | null>(null);
+  const [fuelReload, setFuelReload] = useState(0);
+
   useEffect(() => {
     if (!id) return;
     getRoute(id).then(r => { setRoute(r); setLoading(false); });
@@ -200,6 +206,27 @@ export default function RouteDetailScreen() {
     if (!user) return;
     getUserTags(user.uid).then(setUserTags).catch(() => {});
   }, [user]);
+
+  // ガソリン代の目安 = 距離 ÷ その車の平均燃費（満タン法）× ルート当時の単価
+  useEffect(() => {
+    if (!route || !user) return;
+    let alive = true;
+    (async () => {
+      try {
+        const [cars, tags, cache] = await Promise.all([getUserCars(user.uid), getUserTags(user.uid), loadCachedRoutes(user.uid)]);
+        const hit = carForRoute(route, cars, tags);
+        if (!hit) { if (alive) setFuelCost(null); return; }
+        const logs = await getFuelLogs(hit.car.id);
+        // 燃費の距離はルート一覧のキャッシュから（このルートがまだ入っていなければ足す）
+        const all = cache?.routes ?? [];
+        const routes = all.some(r => r.id === route.id) ? all : [...all, route];
+        if (alive) setFuelCost(estimateFuelCost(route, hit.car, hit.assumed, logs, routes, tags));
+      } catch {
+        if (alive) setFuelCost(null);
+      }
+    })();
+    return () => { alive = false; };
+  }, [route?.id, route?.tags?.join(','), route?.mode, route?.totalDistance, user?.uid, fuelReload]);
 
   // ルート読み込み後に停車クラスタ解析＋ランドマーク表示
   useEffect(() => {
@@ -311,6 +338,7 @@ export default function RouteDetailScreen() {
         ...(fuelForm.notes.trim() && { notes: fuelForm.notes.trim() }),
       };
       await addFuelLog(fuelCarId, logData);
+      setFuelReload(n => n + 1);
       setFuelModal(null);
       Alert.alert('完了', `⛽ ${fuelModal?.name} の給油記録を保存しました`);
     } catch (e: any) {
@@ -492,6 +520,30 @@ export default function RouteDetailScreen() {
             <Text style={styles.metricLbl}>時間</Text>
           </View>
         </View>
+
+        {fuelCost && (
+          <TouchableOpacity
+            style={styles.fuelCostRow}
+            activeOpacity={0.7}
+            onPress={() => {
+              const d = new Date(fuelCost.priceAt);
+              const lines = [
+                `${route.totalDistance.toFixed(1)}km ÷ ${fuelCost.kmPerL.toFixed(1)}km/L ≒ ${fuelCost.liters.toFixed(1)}L`,
+                `× ${Math.round(fuelCost.pricePerLiter)}円/L（${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}の給油）`,
+                `≒ 約${formatYen(fuelCost.yen)}`,
+                '',
+                `燃費は「${fuelCost.carName}」の給油記録（満タン法）の平均です。`,
+              ];
+              if (fuelCost.assumedCar) lines.push('このルートには車タグが無いため、登録されている唯一の車で計算しています。');
+              Alert.alert('⛽ ガソリン代の目安', lines.join('\n'));
+            }}
+          >
+            <Text style={styles.fuelCostText}>
+              ⛽ ガソリン代の目安 <Text style={styles.fuelCostYen}>約{formatYen(fuelCost.yen)}</Text>
+            </Text>
+            <Text style={styles.fuelCostSub}>{fuelCost.carName} {fuelCost.kmPerL.toFixed(1)}km/L × {Math.round(fuelCost.pricePerLiter)}円/L</Text>
+          </TouchableOpacity>
+        )}
 
         {playback ? (
           <View style={styles.playbackRow}>
@@ -738,6 +790,10 @@ const styles = StyleSheet.create({
   routeName: { color: '#fff', fontSize: 18, fontWeight: 'bold', marginBottom: 4 },
   routeDate: { color: '#888', fontSize: 13 },
   metrics: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 16 },
+  fuelCostRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', backgroundColor: '#1e3a5f', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginTop: -6, marginBottom: 14 },
+  fuelCostText: { color: '#cbd5e1', fontSize: 13 },
+  fuelCostYen: { color: '#4fc3f7', fontSize: 16, fontWeight: 'bold' },
+  fuelCostSub: { color: '#888', fontSize: 11 },
   metric: { alignItems: 'center' },
   metricVal: { color: '#4fc3f7', fontSize: 22, fontWeight: 'bold' },
   metricLbl: { color: '#888', fontSize: 11, marginTop: 2 },

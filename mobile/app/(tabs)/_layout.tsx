@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { View, TouchableOpacity, Text, AppState } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCarStore } from '../../src/store/carStore';
 import { useUiStore } from '../../src/store/uiStore';
 import { useTrackingStore } from '../../src/store/trackingStore';
+import { useAuthStore } from '../../src/store/authStore';
 
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -22,7 +23,10 @@ const HELP_TABS = new Set(['map', 'track', 'routes', 'landmarks', 'cars']);
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
-  const maintenanceWarning = useCarStore(s => s.maintenanceWarning);
+  const maintenanceWarning = useCarStore(s => s.maintenanceDue.length > 0);
+  const refreshMaintenanceDue = useCarStore(s => s.refreshMaintenanceDue);
+  const userId = useAuthStore(s => s.user?.uid);
+  const lastMaintRefreshRef = useRef(0);
   const setHelpTarget = useUiStore(s => s.setHelpTarget);
   const backupNow = useTrackingStore(s => s.backupNow);
 
@@ -34,6 +38,20 @@ export default function TabLayout() {
     });
     return () => sub.remove();
   }, [backupNow]);
+
+  // 整備の時期: 起動時と、前回から30分以上たってアプリに戻ってきた時に判定し直す
+  // （移動手段タブを開かなくても記録画面のバナー・タブのバッジに出すため）
+  useEffect(() => {
+    if (!userId) return;
+    const refresh = () => {
+      if (Date.now() - lastMaintRefreshRef.current < 30 * 60 * 1000) return;
+      lastMaintRefreshRef.current = Date.now();
+      refreshMaintenanceDue(userId).catch(() => {});
+    };
+    refresh();
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
+    return () => sub.remove();
+  }, [userId, refreshMaintenanceDue]);
   return (
     <Tabs
       screenOptions={({ route }) => ({

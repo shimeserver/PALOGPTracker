@@ -125,7 +125,8 @@ const MODE_CONFIG = {
 export default function TrackScreen() {
   const { isTracking, isPaused, currentPoints, currentSpeed, currentDistance, storageError, isSaving, startTime, startTracking, stopTracking, pauseTracking, resumeTracking, trackingMode, setTrackingMode, resumeFromRecovery } = useTrackingStore();
   const { user } = useAuthStore();
-  const { activeCar } = useCarStore();
+  const activeCar = useCarStore(s => s.activeCar);
+  const maintenanceDue = useCarStore(s => s.maintenanceDue);
   const [elapsed, setElapsed] = useState(0);
   const [showNameModal, setShowNameModal] = useState(false);
   const [routeName, setRouteName] = useState('');
@@ -376,6 +377,21 @@ export default function TrackScreen() {
         </View>
       )}
 
+      {/* 整備の時期（記録前だけ。走り出す前に気づけるように） */}
+      {maintenanceDue.length > 0 && !isTracking && (
+        <TouchableOpacity
+          style={[styles.maintBanner, maintenanceDue.some(d => d.overdue) && styles.maintBannerOver]}
+          onPress={() => router.push('/(tabs)/cars')}
+          activeOpacity={0.7}
+        >
+          <Text style={[styles.maintText, maintenanceDue.some(d => d.overdue) && styles.maintTextOver]} numberOfLines={2}>
+            🔧 {maintenanceDue[0].label}の時期（{maintenanceDue[0].carName}）: {maintenanceDue[0].detail}
+            {maintenanceDue.length > 1 ? `  ほか${maintenanceDue.length - 1}件` : ''}
+          </Text>
+          <Text style={styles.maintArrow}>›</Text>
+        </TouchableOpacity>
+      )}
+
       {/* 未送信キューバナー */}
       {pendingCount > 0 && !isTracking && (
         <View style={styles.pendingBanner}>
@@ -563,6 +579,11 @@ const styles = StyleSheet.create({
   modalButton: { backgroundColor: '#2563eb', borderRadius: 10, padding: 14, alignItems: 'center', marginBottom: 12 },
   modalButtonText: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
   modalCancel: { color: '#9ca3af', textAlign: 'center', fontSize: 14 },
+  maintBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fffbeb', borderRadius: 12, padding: 12, marginBottom: 12, borderLeftWidth: 4, borderLeftColor: '#f59e0b' },
+  maintBannerOver: { backgroundColor: '#fef2f2', borderLeftColor: '#ef4444' },
+  maintText: { color: '#92400e', fontWeight: '600', fontSize: 13, flex: 1 },
+  maintTextOver: { color: '#b91c1c' },
+  maintArrow: { color: '#9ca3af', fontSize: 20, marginLeft: 8 },
   pendingBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#e0f2fe', borderRadius: 12, padding: 12, marginBottom: 12, borderLeftWidth: 4, borderLeftColor: '#0284c7' },
   pendingText: { color: '#075985', fontWeight: '600', fontSize: 13, flex: 1 },
   pendingBtn: { backgroundColor: '#0284c7', borderRadius: 8, paddingVertical: 8, paddingHorizontal: 14 },

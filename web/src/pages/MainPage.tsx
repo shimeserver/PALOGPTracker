@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { signOut, type User } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import RoutesPanel from '../components/RoutesPanel';
@@ -10,9 +10,10 @@ import ActivityPanel from '../components/ActivityPanel';
 import PrefectureMapPanel from '../components/PrefectureMapPanel';
 import GapScanPanel from '../components/GapScanPanel';
 import StatsPanel from '../components/StatsPanel';
-import { getUserRoutes, deleteRoute, getUserTags, hydrateRoutePoints, getUserCars } from '../firebase/data';
+import { getUserRoutes, deleteRoute, getUserTags, hydrateRoutePoints, getUserCars, getFuelLogs } from '../firebase/data';
 import { routeFingerprint, getCachedPoints, putCachedPoints, deleteCachedPoints, clearPointsCache } from '../utils/pointsCache';
-import type { Route, TagDef, Car } from '../firebase/data';
+import type { Route, TagDef, Car, FuelLog } from '../firebase/data';
+import { buildFuelProfiles, estimateFuelCost, type MaintDueItem } from '../utils/carMetrics';
 import type { MapSettings } from '../components/SettingsPanel';
 import type { RouteMapViewHandle } from '../components/RouteMapView';
 import type { Landmark } from '../firebase/data';
@@ -50,6 +51,12 @@ export default function MainPage({ user }: Props) {
   const [createToken, setCreateToken] = useState(0);
   const [pinDragMode, setPinDragMode] = useState<{ id: string; originalLat: number; originalLng: number; onDragEnd: (lat: number, lng: number) => void } | null>(null);
   const mapViewRef = useRef<RouteMapViewHandle>(null);
+  // 整備の時期（CarsPanel が計算して通知）。✕で今回の起動中だけ隠せる
+  const [maintDue, setMaintDue] = useState<MaintDueItem[]>([]);
+  const [maintBannerHidden, setMaintBannerHidden] = useState(false);
+  // ガソリン代の目安用: 全車の給油記録（愛車パネルを閉じた時・地図から給油記録した時に読み直す）
+  const [fuelLogsByCar, setFuelLogsByCar] = useState<Record<string, FuelLog[]>>({});
+  const [fuelReload, setFuelReload] = useState(0);
 
   // チャンク形式ルートの points をバックグラウンドで補充（一覧表示は先に出す）。
   // IndexedDBキャッシュ優先: 点列が変わっていないルートはFirestore読み取りゼロで即復元。
@@ -68,6 +75,19 @@ export default function MainPage({ user }: Props) {
     getUserTags(user.uid).then(setTags);
     getUserCars(user.uid).then(setCars).catch(() => {}); // 車両フィルタ用（CarsPanelを開かなくても必要）
   }, [user.uid]);
+
+  const carIdsKey = cars.map(c => c.id).join(',');
+  useEffect(() => {
+    if (!carIdsKey) return;
+    let alive = true;
+    Promise.all(cars.map(c => getFuelLogs(c.id).then(logs => [c.id, logs] as const).catch(() => [c.id, [] as FuelLog[]] as const)))
+      .then(pairs => { if (alive) setFuelLogsByCar(Object.fromEntries(pairs)); });
+    return () => { alive = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [carIdsKey, fuelReload]);
+  const fuelProfiles = useMemo(() => buildFuelProfiles(cars, fuelLogsByCar, routes, tags), [cars, fuelLogsByCar, routes, tags]);
+  const fuelCostOf = useCallback((r: Route) => estimateFuelCost(r, cars, tags, fuelProfiles), [cars, tags, fuelProfiles]);
+  const reloadFuelLogs = useCallback(() => setFuelReload(n => n + 1), []);
 
   // 車両・日付フィルタを適用した表示対象ルート（一覧・全ルート表示の両方で使用）
   const visibleRoutes = useMemo(() => {
@@ -180,6 +200,24 @@ export default function MainPage({ user }: Props) {
           </button>
         </div>
 
+        {maintDue.length > 0 && !maintBannerHidden && (
+          <div
+            onClick={() => setCarsOpen(true)}
+            title="愛車管理を開く"
+            style={{ ...styles.maintBanner, ...(maintDue.some(d => d.overdue) ? styles.maintBannerOver : {}) }}
+          >
+            <span style={{ flex: 1, minWidth: 0 }}>
+              🔧 <strong>{maintDue[0].label}</strong>の時期（{maintDue[0].carName}）: {maintDue[0].detail}
+              {maintDue.length > 1 && <span style={{ opacity: 0.75, marginLeft: 8 }}>ほか{maintDue.length - 1}件</span>}
+            </span>
+            <button
+              onClick={e => { e.stopPropagation(); setMaintBannerHidden(true); }}
+              title="今回は隠す"
+              style={styles.maintBannerClose}
+            >✕</button>
+          </div>
+        )}
+
         <div style={styles.panelContent}>
           <div style={{ display: tab === 'routes' ? 'flex' : 'none', flexDirection: 'column', height: '100%' }}>
             <RoutesPanel
@@ -210,6 +248,7 @@ export default function MainPage({ user }: Props) {
               onCarFilter={setCarFilter}
               onDateFrom={setDateFrom}
               onDateTo={setDateTo}
+              fuelCostOf={fuelCostOf}
             />
           </div>
           <div style={{ display: tab === 'landmarks' ? 'flex' : 'none', flexDirection: 'column', height: '100%' }}>
@@ -245,6 +284,8 @@ export default function MainPage({ user }: Props) {
           onUpdateRoute={handleUpdateRoute}
           createToken={createToken}
           onRouteCreated={handleRouteCreated}
+          fuelCostOf={fuelCostOf}
+          onFuelLogged={reloadFuelLogs}
         />
       </div>
 
@@ -293,7 +334,7 @@ export default function MainPage({ user }: Props) {
 
       <CarsPanel
         open={carsOpen}
-        onClose={() => setCarsOpen(false)}
+        onClose={() => { setCarsOpen(false); reloadFuelLogs(); }}
         userId={user.uid}
         routes={routes}
         tags={tags}
@@ -303,6 +344,7 @@ export default function MainPage({ user }: Props) {
         onCarsChange={setCars}
         onRefreshRoutes={async () => { reloadRoutes(); }}
         onWarningChange={setCarWarning}
+        onMaintenanceDue={setMaintDue}
       />
     </div>
   );
@@ -318,5 +360,8 @@ const styles: Record<string, React.CSSProperties> = {
   tabBtn:        { flex: 1, padding: '12px 8px', background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', fontSize: 13, fontWeight: 500 },
   tabBtnActive:  { color: '#2563eb', borderBottom: '2px solid #2563eb' },
   panelContent:  { flex: 1, overflow: 'auto' },
+  maintBanner:   { display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px 8px 16px', background: '#fffbeb', borderBottom: '1px solid #fde68a', color: '#92400e', fontSize: 12, cursor: 'pointer', lineHeight: 1.5 },
+  maintBannerOver: { background: '#fef2f2', borderBottom: '1px solid #fecaca', color: '#b91c1c' },
+  maintBannerClose: { background: 'none', border: 'none', color: 'inherit', opacity: 0.6, cursor: 'pointer', fontSize: 13, padding: '0 4px', flexShrink: 0 },
   mapArea:       { flex: 1, position: 'relative' },
 };
