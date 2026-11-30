@@ -1,5 +1,5 @@
 import { Fragment, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { GoogleMap, Polyline, Marker, InfoWindow, Circle, OverlayViewF, OVERLAY_MOUSE_TARGET } from '@react-google-maps/api';
+import { GoogleMap, Polyline, Marker, InfoWindow, Circle, OverlayViewF, FLOAT_PANE } from '@react-google-maps/api';
 import { getUserLandmarks, saveLandmark, updateRoutePoints, restoreRoutePoints, addFuelLog, getUserCars, saveRouteChunked, thumbOf } from '../firebase/data';
 import type { Route, Landmark, TagDef, TrackPoint, Car, TrackingMode } from '../firebase/data';
 import type { MapSettings } from './SettingsPanel';
@@ -1335,9 +1335,10 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
             <OverlayViewF
               key={`ph-${g.first}`}
               position={{ lat: g.lat, lng: g.lng }}
-              mapPaneName={OVERLAY_MOUSE_TARGET}
-              // 写真はルート上に置くので、ルート線のクリック判定より前に出す（でないと写真の中央でカーソルが変わらない）
-              zIndex={2000}
+              // 地図のいちばん上の層に置く。下の層だと、ルート線や近くのスポットのピン
+              // （縮小時に重なる）のクリック判定が写真より優先されてしまう
+              mapPaneName={FLOAT_PANE}
+              zIndex={1}
               getPixelPositionOffset={(w, h) => ({ x: -w / 2, y: -h / 2 })}
             >
               {/* 周りに透明な余白をとって、当たり判定を写真より一回り大きくする */}
