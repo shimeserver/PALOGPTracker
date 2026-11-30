@@ -55,3 +55,7 @@ body {
 }
 .badge-imported { background: #fff7ed; color: #c2410c; border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: 500; }
 .badge-recorded { background: #f0fdf4; color: #15803d; border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: 500; }
+
+/* ルートの写真マーカー: カーソルを乗せたら少し大きく（押せることが分かるように） */
+.route-photo-marker img { transition: transform 0.12s ease, box-shadow 0.12s ease; }
+.route-photo-marker:hover img { transform: scale(1.12); box-shadow: 0 4px 12px rgba(0,0,0,0.45); }
