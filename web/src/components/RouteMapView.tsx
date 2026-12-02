@@ -1,5 +1,6 @@
 import { Fragment, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { GoogleMap, Polyline, Marker, InfoWindow, Circle, OverlayViewF, FLOAT_PANE } from '@react-google-maps/api';
+import { buildSpeedRuns, runPathUpTo, SPEED_BAND_COLORS } from '../utils/speedRuns';
 import { getUserLandmarks, saveLandmark, updateRoutePoints, restoreRoutePoints, addFuelLog, getUserCars, saveRouteChunked, thumbOf } from '../firebase/data';
 import type { Route, Landmark, TagDef, TrackPoint, Car, TrackingMode } from '../firebase/data';
 import type { MapSettings } from './SettingsPanel';
@@ -118,15 +119,8 @@ const MAP_TYPE_BTNS: { key: MapTypeId; label: string }[] = [
   { key: 'terrain', label: '地形' },
 ];
 
-function speedColor(s: number): string {
-  if (s <= 0)   return '#9ca3af'; // 停止
-  if (s <= 20)  return '#ef4444'; // 〜20 赤
-  if (s <= 60)  return '#f97316'; // 〜60 オレンジ
-  if (s <= 100) return '#eab308'; // 〜100 黄
-  if (s <= 150) return '#22c55e'; // 〜150 緑
-  if (s <= 200) return '#3b82f6'; // 〜200 青
-  return '#a855f7';               // 200〜 紫
-}
+// 色の変わり目がこれより多い異常なルートだけは、重くなりすぎないよう単色で描く
+const MAX_SPEED_RUNS = 20000;
 
 interface Props {
   route: Route | null;
@@ -1003,9 +997,20 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
       () => route ? (playback ? route.points.slice(0, playIndex + 1) : route.points) : [],
       [route, playback, playIndex]
     );
+    // 速度カラー: 同じ色が続く区間を1本の線にまとめる（ルート全体で1回だけ計算し、再生中は途中まで描く）。
+    // 2点間ごとに線を作っていた頃は 2万点超（RaceBox 10Hz の約33分以上）で単色に落としていた
+    const speedRuns = useMemo(
+      () => (route && colorMode === 'speed' ? buildSpeedRuns(route.points) : []),
+      [route, colorMode]
+    );
+    const speedRunOpts = useMemo(
+      () => SPEED_BAND_COLORS.map(c => ({ strokeColor: c, strokeWeight: lineWidth, strokeOpacity: 0.9 })),
+      [lineWidth]
+    );
+    const speedColorOn = colorMode === 'speed' && speedRuns.length > 0 && speedRuns.length <= MAX_SPEED_RUNS;
     const displayedPath = useMemo(
-      () => displayed.map(p => ({ lat: p.lat, lng: p.lng })),
-      [displayed]
+      () => (speedColorOn ? [] : displayed.map(p => ({ lat: p.lat, lng: p.lng }))),
+      [displayed, speedColorOn]
     );
     const editPath = useMemo(
       () => editPoints.map(p => ({ lat: p.lat, lng: p.lng })),
@@ -1136,23 +1141,21 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
           {/* 全ルート表示: 通過回数の密度オーバーレイ（1回=青 → 回数が増えるほど赤へ） */}
           {isAllMode && <DensityOverlay map={mapObj} routes={timeCut == null ? allRoutes : allRoutes.filter(r => r.startTime <= timeCut)} />}
 
-          {/* 単一ルート：単色（編集モード中は非表示）。巨大ルートでは速度カラーは重すぎるため単色に落とす */}
-          {!isAllMode && !editMode && (colorMode === 'solid' || displayed.length > 20000) && displayed.length > 1 && (
+          {/* 単一ルート：単色（編集モード中は非表示） */}
+          {!isAllMode && !editMode && !speedColorOn && displayed.length > 1 && (
             <>
               <Polyline path={displayedPath} options={solidOutlineOpts} />
               <Polyline path={displayedPath} options={solidMainOpts} />
             </>
           )}
 
-          {/* 単一ルート：速度カラー（編集モード中は非表示・2万点以下のみ） */}
-          {!isAllMode && !editMode && colorMode === 'speed' && displayed.length > 1 && displayed.length <= 20000 &&
-            displayed.slice(0, -1).map((p, i) => (
-              <Polyline
-                key={i}
-                path={[{ lat: p.lat, lng: p.lng }, { lat: displayed[i+1].lat, lng: displayed[i+1].lng }]}
-                options={{ strokeColor: speedColor(displayed[i+1].speed), strokeWeight: lineWidth, strokeOpacity: 0.9 }}
-              />
-            ))
+          {/* 単一ルート：速度カラー（編集モード中は非表示）。色の続く区間ごとに1本。
+              描き終えた区間は同じ配列を渡し続けるので、再生中も描き直すのは今いる区間だけ */}
+          {!isAllMode && !editMode && speedColorOn && displayed.length > 1 &&
+            speedRuns.map((run, i) => {
+              const path = runPathUpTo(run, displayed.length - 1);
+              return path && <Polyline key={i} path={path} options={speedRunOpts[run.band]} />;
+            })
           }
 
           {/* スタート・ゴール（編集モード中は非表示） */}
