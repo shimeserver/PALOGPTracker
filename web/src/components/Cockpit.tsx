@@ -1,20 +1,18 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { defaults, driveTheme, readPreferences, tones, type DrivePreferences } from '../../../shared/src/driveTheme';
+import { defaults, driveTheme, tones, type DrivePreferences } from '../../../shared/src/driveTheme';
+import { displayKey, loadWebDisplay, webDefaults } from '../utils/webDisplay';
 
-const KEY = 'palo.web.display.v2';
-const Display = createContext({ theme: driveTheme(defaults), change: (_patch: Partial<DrivePreferences>) => {} });
+const Display = createContext({ theme: driveTheme(webDefaults), change: (_patch: Partial<DrivePreferences>) => {} });
 export const useDisplay = () => useContext(Display);
 
 export function DisplayProvider({ children }: { children: ReactNode }) {
-  const [prefs, setPrefs] = useState(() => {
-    try { return readPreferences(localStorage.getItem(KEY)); } catch { return defaults; }
-  });
+  const [prefs, setPrefs] = useState(() => loadWebDisplay());
   const theme = driveTheme(prefs);
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.skin = theme.day ? 'day' : 'night';
     root.style.setProperty('--accent', theme.accent);
-    try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* ブラウザの保存が無効 */ }
+    try { localStorage.setItem(displayKey, JSON.stringify(prefs)); } catch { /* ブラウザの保存が無効 */ }
   }, [prefs, theme.day, theme.accent]);
   return <Display.Provider value={{ theme, change: patch => setPrefs(prev => ({ ...prev, ...patch })) }}>
     {children}
