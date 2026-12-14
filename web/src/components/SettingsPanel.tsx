@@ -355,7 +355,7 @@ export default function SettingsPanel({ open, onClose, settings, onSettings, use
           >
             🗺️ Google Timelineインポート（.json）
           </button>
-          {importing && <p style={{ color: '#2563eb', fontSize: 12, marginTop: 8 }}>{importProgress}</p>}
+          {importing && <p style={{ color: 'var(--accent)', fontSize: 12, marginTop: 8 }}>{importProgress}</p>}
         </section>
 
         {/* エクスポート */}
@@ -373,14 +373,14 @@ export default function SettingsPanel({ open, onClose, settings, onSettings, use
           >
             📤 CSV形式でエクスポート（再インポート可能）
           </button>
-          {exporting && <p style={{ color: '#2563eb', fontSize: 12, marginTop: 8 }}>{exportProgress}</p>}
+          {exporting && <p style={{ color: 'var(--accent)', fontSize: 12, marginTop: 8 }}>{exportProgress}</p>}
         </section>
 
         {/* データ管理 */}
         <section style={s.section}>
           <p style={s.sectionTitle}>データ管理</p>
           <button
-            style={{ ...s.deleteBtn, background: '#eff6ff', color: '#1d4ed8', borderColor: '#bfdbfe', marginBottom: 8, opacity: migrating ? 0.6 : 1 }}
+            style={{ ...s.deleteBtn, background: 'var(--tint)', color: 'var(--accent)', borderColor: 'var(--line)', marginBottom: 8, opacity: migrating ? 0.6 : 1 }}
             onClick={handleMigrateChunks}
             disabled={migrating}
           >
@@ -388,7 +388,7 @@ export default function SettingsPanel({ open, onClose, settings, onSettings, use
           </button>
           <p style={s.deleteNote}>GPS点列をルート本体から分離して保存。一覧の読み込みが速く・安くなります（1回でOK）</p>
           <button
-            style={{ ...s.deleteBtn, background: '#fff7ed', color: '#c2410c', borderColor: '#fed7aa', marginBottom: 8 }}
+            style={{ ...s.deleteBtn, background: 'var(--warn-bg)', color: 'var(--warn)', borderColor: 'var(--warn-bg)', marginBottom: 8 }}
             onClick={handleDedupeRoutes}
             disabled={routeCount === 0}
           >
@@ -408,7 +408,7 @@ export default function SettingsPanel({ open, onClose, settings, onSettings, use
         <section style={s.section}>
           <p style={s.sectionTitle}>🛠 デバッグ</p>
           <button
-            style={{ ...s.deleteBtn, background: '#fff7ed', color: '#c2410c', borderColor: '#fed7aa', opacity: deduping ? 0.6 : 1 }}
+            style={{ ...s.deleteBtn, background: 'var(--warn-bg)', color: 'var(--warn)', borderColor: 'var(--warn-bg)', opacity: deduping ? 0.6 : 1 }}
             onClick={handleDeduplicateAllVisits}
             disabled={deduping}
           >
@@ -416,7 +416,7 @@ export default function SettingsPanel({ open, onClose, settings, onSettings, use
           </button>
           <p style={s.deleteNote}>同日・同メモの重複ログを全スポット一括で削除し、来訪回数を補正します</p>
           <button
-            style={{ ...s.deleteBtn, background: '#eff6ff', color: '#1d4ed8', borderColor: '#bfdbfe', marginTop: 8, opacity: restoring ? 0.6 : 1 }}
+            style={{ ...s.deleteBtn, background: 'var(--tint)', color: 'var(--accent)', borderColor: 'var(--line)', marginTop: 8, opacity: restoring ? 0.6 : 1 }}
             onClick={handleRestorePhotos}
             disabled={restoring}
           >
@@ -424,7 +424,7 @@ export default function SettingsPanel({ open, onClose, settings, onSettings, use
           </button>
           <p style={s.deleteNote}>placeIdが保存されているスポットの写真をPlaces APIで取得し直してFirebase Storageに永続保存します</p>
           <button
-            style={{ ...s.deleteBtn, background: '#f0fdf4', color: '#166534', borderColor: '#bbf7d0', marginTop: 8 }}
+            style={{ ...s.deleteBtn, background: 'var(--ok-bg)', color: 'var(--ok)', borderColor: 'var(--ok-bg)', marginTop: 8 }}
             onClick={() => {
               resetDensityCache();
               try { localStorage.removeItem('prefVisit_v1'); } catch { /* ignore */ }
@@ -442,22 +442,22 @@ export default function SettingsPanel({ open, onClose, settings, onSettings, use
 
 const s: Record<string, React.CSSProperties> = {
   overlay:  { position:'fixed', inset:0, background:'rgba(0,0,0,0.25)', zIndex:2000 },
-  panel:    { position:'fixed', top:0, right:0, width:400, height:'100vh', background:'#fff', zIndex:2001, display:'flex', flexDirection:'column', boxShadow:'-4px 0 24px rgba(0,0,0,0.12)', overflowY:'auto', borderLeft:'1px solid #e8eaed' },
-  header:   { display:'flex', justifyContent:'space-between', alignItems:'center', padding:'20px 24px', borderBottom:'1px solid #e8eaed' },
-  title:    { color:'#1f2937', fontSize:17, fontWeight:700 },
-  closeBtn: { background:'none', border:'none', color:'#9ca3af', fontSize:18, cursor:'pointer' },
-  section:  { padding:'20px 24px', borderBottom:'1px solid #f3f4f6' },
-  sectionTitle: { color:'#9ca3af', fontSize:11, textTransform:'uppercase' as const, letterSpacing:1, marginBottom:12, fontWeight:600 },
+  panel:    { position:'fixed', top:0, right:0, width:400, height:'100vh', background:'var(--panel)', zIndex:2001, display:'flex', flexDirection:'column', boxShadow:'-4px 0 24px rgba(0,0,0,0.12)', overflowY:'auto', borderLeft:'1px solid var(--edge)' },
+  header:   { display:'flex', justifyContent:'space-between', alignItems:'center', padding:'20px 24px', borderBottom:'1px solid var(--edge)' },
+  title:    { color:'var(--fg)', fontSize:17, fontWeight:700 },
+  closeBtn: { background:'none', border:'none', color:'var(--sub)', fontSize:18, cursor:'pointer' },
+  section:  { padding:'20px 24px', borderBottom:'1px solid var(--edge)' },
+  sectionTitle: { color:'var(--sub)', fontSize:11, textTransform:'uppercase' as const, letterSpacing:1, marginBottom:12, fontWeight:600 },
   tileGrid: { display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 },
-  tileBtn:  { background:'#f8f9fa', border:'2px solid #e8eaed', borderRadius:10, padding:'12px 8px', cursor:'pointer', display:'flex', flexDirection:'column' as const, alignItems:'center', gap:4, color:'#6b7280', transition:'all 0.12s' },
-  tileBtnActive: { borderColor:'#2563eb', background:'#eff6ff', color:'#1f2937' },
-  tileName: { fontSize:11, fontWeight:600 as const, textAlign:'center' as const, color:'#374151' },
-  tileDesc: { fontSize:10, color:'#9ca3af', textAlign:'center' as const },
+  tileBtn:  { background:'var(--box)', border:'2px solid var(--edge)', borderRadius:10, padding:'12px 8px', cursor:'pointer', display:'flex', flexDirection:'column' as const, alignItems:'center', gap:4, color:'var(--sub)', transition:'all 0.12s' },
+  tileBtnActive: { borderColor:'var(--accent)', background:'var(--tint)', color:'var(--fg)' },
+  tileName: { fontSize:11, fontWeight:600 as const, textAlign:'center' as const, color:'var(--fg)' },
+  tileDesc: { fontSize:10, color:'var(--sub)', textAlign:'center' as const },
   row:      { display:'flex', gap:8, marginBottom:12 },
-  toggleBtn: { flex:1, background:'#f8f9fa', border:'2px solid #e8eaed', borderRadius:8, padding:'8px', color:'#6b7280', cursor:'pointer', fontSize:13 },
-  toggleBtnActive: { borderColor:'#2563eb', background:'#eff6ff', color:'#2563eb', fontWeight:700 as const },
-  legend:   { display:'flex', flexDirection:'column' as const, gap:4, fontSize:12, marginBottom:12, padding:'8px 12px', background:'#f8f9fa', borderRadius:8 },
-  importBtn: { width:'100%', background:'#f8f9fa', color:'#374151', border:'1.5px solid #e8eaed', borderRadius:8, padding:'12px', cursor:'pointer', fontSize:14, textAlign:'left' as const },
-  deleteBtn: { width:'100%', background:'#fef2f2', color:'#ef4444', border:'1px solid #fecaca', borderRadius:8, padding:'12px', cursor:'pointer', fontSize:14 },
-  deleteNote: { color:'#9ca3af', fontSize:11, marginTop:8, lineHeight:1.6 },
+  toggleBtn: { flex:1, background:'var(--box)', border:'2px solid var(--edge)', borderRadius:8, padding:'8px', color:'var(--sub)', cursor:'pointer', fontSize:13 },
+  toggleBtnActive: { borderColor:'var(--accent)', background:'var(--tint)', color:'var(--accent)', fontWeight:700 as const },
+  legend:   { display:'flex', flexDirection:'column' as const, gap:4, fontSize:12, marginBottom:12, padding:'8px 12px', background:'var(--box)', borderRadius:8 },
+  importBtn: { width:'100%', background:'var(--box)', color:'var(--fg)', border:'1.5px solid var(--edge)', borderRadius:8, padding:'12px', cursor:'pointer', fontSize:14, textAlign:'left' as const },
+  deleteBtn: { width:'100%', background:'var(--danger-bg)', color:'var(--danger)', border:'1px solid var(--danger-bg)', borderRadius:8, padding:'12px', cursor:'pointer', fontSize:14 },
+  deleteNote: { color:'var(--sub)', fontSize:11, marginTop:8, lineHeight:1.6 },
 };

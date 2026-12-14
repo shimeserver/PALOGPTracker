@@ -17,7 +17,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
-  const { isLoaded: mapsLoaded } = useJsApiLoader({
+  const { isLoaded: mapsLoaded, loadError } = useJsApiLoader({
     googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
     libraries: LIBRARIES,
     language: 'ja',
@@ -30,7 +30,8 @@ export default function App() {
     });
   }, []);
 
-  if (authLoading || !mapsLoaded) {
+  if (user && loadError) return <div className="loading-screen">地図を読み込めません。接続を確認して再読み込みしてください。</div>;
+  if (authLoading || (user && !mapsLoaded)) {
     return (
       <div className="loading-screen">
         <div className="loading-text">読み込み中...</div>

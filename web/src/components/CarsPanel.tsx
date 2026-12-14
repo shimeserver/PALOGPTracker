@@ -612,8 +612,8 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
           />
         </ReactCrop>
         <div style={{ display: 'flex', gap: 12 }}>
-          <button onClick={handleCropConfirm} style={{ background: '#2563eb', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 24px', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>確定</button>
-          <button onClick={() => { URL.revokeObjectURL(cropModal.src); setCropModal(null); }} style={{ background: '#fff', color: '#374151', border: '1px solid #e8eaed', borderRadius: 8, padding: '10px 24px', fontSize: 14, cursor: 'pointer' }}>キャンセル</button>
+          <button onClick={handleCropConfirm} style={{ background: 'var(--accent)', color: 'var(--ink)', border: 'none', borderRadius: 8, padding: '10px 24px', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>確定</button>
+          <button onClick={() => { URL.revokeObjectURL(cropModal.src); setCropModal(null); }} style={{ background: 'var(--panel)', color: 'var(--fg)', border: '1px solid var(--edge)', borderRadius: 8, padding: '10px 24px', fontSize: 14, cursor: 'pointer' }}>キャンセル</button>
         </div>
       </div>
     );
@@ -642,7 +642,7 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
 
   return (
     <>
-      <div style={s.overlay} onClick={e => { if (e.clientX < 360) onClose(); }} />
+      <div style={s.overlay} onClick={onClose} />
       {/* トースト */}
       {toast && (
         <div style={{
@@ -664,40 +664,40 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
         </div>
 
         {/* アクティブ車 */}
-        <div style={{ padding: '10px 20px', background: '#f8f9fa', borderBottom: '1px solid #e8eaed' }}>
+        <div style={{ padding: '10px 20px', background: 'var(--box)', borderBottom: '1px solid var(--edge)' }}>
           {activeCar ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ fontSize: 13, color: '#6b7280' }}>記録中の愛車:</span>
-              <span style={{ fontSize: 13, fontWeight: 700, color: '#2563eb' }}>{activeCar.nickname}</span>
-              <button onClick={() => onSetActiveCar(null)} style={{ marginLeft: 'auto', background: 'none', border: '1px solid #e8eaed', borderRadius: 6, padding: '3px 8px', cursor: 'pointer', fontSize: 11, color: '#9ca3af' }}>解除</button>
+              <span style={{ fontSize: 13, color: 'var(--sub)' }}>記録中の愛車:</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--accent)' }}>{activeCar.nickname}</span>
+              <button onClick={() => onSetActiveCar(null)} style={{ marginLeft: 'auto', background: 'none', border: '1px solid var(--edge)', borderRadius: 6, padding: '3px 8px', cursor: 'pointer', fontSize: 11, color: 'var(--sub)' }}>解除</button>
             </div>
           ) : (
-            <span style={{ fontSize: 12, color: '#9ca3af' }}>愛車を選択すると記録時に自動タグ付けされます</span>
+            <span style={{ fontSize: 12, color: 'var(--sub)' }}>愛車を選択すると記録時に自動タグ付けされます</span>
           )}
         </div>
 
         {/* 愛車一覧 */}
         <div style={{ flex: 1, overflowY: 'auto' }}>
-          {loading && <p style={{ color: '#9ca3af', textAlign: 'center', marginTop: 32, fontSize: 14 }}>読み込み中...</p>}
+          {loading && <p style={{ color: 'var(--sub)', textAlign: 'center', marginTop: 32, fontSize: 14 }}>読み込み中...</p>}
 
           {routes.length > 0 && (
             <div style={{ position: 'relative', borderBottom: '1px solid #eef0f2' }}>
               <div onClick={() => setShowSummary(o => !o)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 18px', flexWrap: 'wrap', background: showSummary ? '#f2f6ff' : '#fafbfc', cursor: 'pointer', userSelect: 'none' }}>
-                <span style={{ fontSize: 13, color: '#374151', display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'baseline' }}>
-                  <span>🚗 今月 <b style={{ color: '#1f2937' }}>{carStats.month.km.toFixed(0)}</b> km</span>
-                  <span style={{ color: '#9ca3af' }}>今年 <b style={{ color: '#1f2937' }}>{carStats.year.km.toFixed(0)}</b></span>
-                  <span style={{ color: '#9ca3af' }}>累計 <b style={{ color: '#1f2937' }}>{carStats.total.km.toFixed(0)}</b> km</span>
-                  {monthlyReports[0].fuelCost > 0 && <span style={{ color: '#9ca3af' }}>⛽ ¥{Math.round(monthlyReports[0].fuelCost).toLocaleString()}</span>}
+                <span style={{ fontSize: 13, color: 'var(--fg)', display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'baseline' }}>
+                  <span>🚗 今月 <b style={{ color: 'var(--fg)' }}>{carStats.month.km.toFixed(0)}</b> km</span>
+                  <span style={{ color: 'var(--sub)' }}>今年 <b style={{ color: 'var(--fg)' }}>{carStats.year.km.toFixed(0)}</b></span>
+                  <span style={{ color: 'var(--sub)' }}>累計 <b style={{ color: 'var(--fg)' }}>{carStats.total.km.toFixed(0)}</b> km</span>
+                  {monthlyReports[0].fuelCost > 0 && <span style={{ color: 'var(--sub)' }}>⛽ ¥{Math.round(monthlyReports[0].fuelCost).toLocaleString()}</span>}
                 </span>
-                <span style={{ marginLeft: 'auto', fontSize: 12, color: '#2563eb', whiteSpace: 'nowrap' }}>📊 {showSummary ? '閉じる ▲' : '詳細 ▼'}</span>
+                <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--accent)', whiteSpace: 'nowrap' }}>📊 {showSummary ? '閉じる ▲' : '詳細 ▼'}</span>
               </div>
 
               {/* プルダウン（重ねて表示・レイアウトはずれない） */}
               {showSummary && (
                 <>
                   <div onClick={() => setShowSummary(false)} style={{ position: 'fixed', inset: 0, zIndex: 10 }} />
-                  <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 11, background: '#fff', borderBottom: '1px solid #e8eaed', boxShadow: '0 8px 24px rgba(0,0,0,0.12)', padding: '14px 18px', maxHeight: '60vh', overflowY: 'auto' }}>
-                    <div style={{ fontSize: 11, color: '#6b7280', fontWeight: 700, marginBottom: 6 }}>🚗 車の走行距離</div>
+                  <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 11, background: 'var(--panel)', borderBottom: '1px solid var(--edge)', boxShadow: '0 8px 24px rgba(0,0,0,0.12)', padding: '14px 18px', maxHeight: '60vh', overflowY: 'auto' }}>
+                    <div style={{ fontSize: 11, color: 'var(--sub)', fontWeight: 700, marginBottom: 6 }}>🚗 車の走行距離</div>
                     {([['今日', carStats.today], ['今月', carStats.month], ['今年', carStats.year], ['累計', carStats.total]] as const).map(([label, p]) => (
                       <div key={label} style={sumRow}>
                         <span style={sumRowLbl}>{label}</span>
@@ -705,7 +705,7 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                         <span style={sumRowSub}>{p.routes} 回</span>
                       </div>
                     ))}
-                    <div style={{ fontSize: 11, color: '#6b7280', fontWeight: 700, margin: '14px 0 6px' }}>月ごとの走行・燃料</div>
+                    <div style={{ fontSize: 11, color: 'var(--sub)', fontWeight: 700, margin: '14px 0 6px' }}>月ごとの走行・燃料</div>
                     {monthlyReports.map(p => (
                       <div key={p.label} style={sumRow}>
                         <span style={{ ...sumRowLbl, minWidth: 60 }}>{p.label}</span>
@@ -715,7 +715,7 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                         <span style={sumRowSub}>{p.liters > 0 ? `${p.liters.toFixed(1)}L` : '—'}</span>
                       </div>
                     ))}
-                    <div style={{ ...sumRow, borderTop: '1px solid #e5e7eb', marginTop: 4, paddingTop: 8, fontWeight: 700 }}>
+                    <div style={{ ...sumRow, borderTop: '1px solid var(--edge)', marginTop: 4, paddingTop: 8, fontWeight: 700 }}>
                       <span style={{ ...sumRowLbl, minWidth: 60 }}>{nowD.getFullYear()}年累計</span>
                       <span style={sumRowVal}>{thisYearReport.km.toFixed(0)} km</span>
                       <span style={sumRowSub}>{thisYearReport.routes}回</span>
@@ -729,7 +729,7 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
           )}
 
           {!loading && cars.length === 0 && !showAddCar && (
-            <p style={{ color: '#9ca3af', textAlign: 'center', marginTop: 40, fontSize: 14, lineHeight: 1.8 }}>
+            <p style={{ color: 'var(--sub)', textAlign: 'center', marginTop: 40, fontSize: 14, lineHeight: 1.8 }}>
               愛車がまだ登録されていません<br />下の「愛車を追加」から登録してください
             </p>
           )}
@@ -760,23 +760,23 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
               && maintDueStatus(log, kmSinceMaint(log.odometerKm, displayOdometer, log.timestamp, routes, tags, car.tagId)) != null);
 
             return (
-              <div key={car.id} style={{ borderBottom: '1px solid #e8eaed' }}>
+              <div key={car.id} style={{ borderBottom: '1px solid var(--edge)' }}>
                 {/* カードヘッダー */}
-                <div style={{ padding: '14px 18px', cursor: 'pointer', background: isActive ? '#eff6ff' : isExpanded ? '#f8faff' : '#fff', borderLeft: isActive ? '4px solid #2563eb' : '4px solid transparent', transition: 'background 0.15s, border-color 0.15s' }} onClick={() => handleExpand(car)}>
+                <div style={{ padding: '14px 18px', cursor: 'pointer', background: isActive ? 'var(--tint)' : isExpanded ? 'var(--box)' : 'var(--panel)', borderLeft: isActive ? '4px solid var(--accent)' : '4px solid transparent', transition: 'background 0.15s, border-color 0.15s' }} onClick={() => handleExpand(car)}>
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
                     {/* 写真 */}
                     <label
                       htmlFor={`car-photo-${car.id}`}
-                      style={{ width: 52, height: 52, borderRadius: '50%', background: '#f3f4f6', overflow: 'hidden', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', position: 'relative', border: '2px solid #e8eaed' }}
+                      style={{ width: 52, height: 52, borderRadius: '50%', background: 'var(--box)', overflow: 'hidden', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', position: 'relative', border: '2px solid var(--edge)' }}
                       onClick={e => e.stopPropagation()}
                       title="写真を変更"
                     >
                       {uploadingPhotoCarId === car.id
-                        ? <span style={{ fontSize: 12, color: '#9ca3af' }}>...</span>
+                        ? <span style={{ fontSize: 12, color: 'var(--sub)' }}>...</span>
                         : (_carPhotoBlobUrls[car.id!] || car.photoUrl)
                           ? <img src={_carPhotoBlobUrls[car.id!] || car.photoUrl} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
                           : <span style={{ fontSize: 26 }}>{car.vehicleType === 'bicycle' ? '🚲' : '🚗'}</span>}
-                      <div style={{ position: 'absolute', bottom: 0, right: 0, width: 18, height: 18, background: '#2563eb', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #fff', fontSize: 9 }}>📷</div>
+                      <div style={{ position: 'absolute', bottom: 0, right: 0, width: 18, height: 18, background: 'var(--accent)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid var(--panel)', fontSize: 9 }}>📷</div>
                       <input
                         id={`car-photo-${car.id}`}
                         type="file"
@@ -788,17 +788,17 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                     {/* 情報 */}
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontWeight: 700, fontSize: 15, color: '#1f2937' }}>{car.nickname}</span>
+                        <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--fg)' }}>{car.nickname}</span>
                         {isActive && <span style={{ fontSize: 10, background: '#22c55e', color: '#fff', borderRadius: 10, padding: '2px 7px', fontWeight: 600 }}>記録中</span>}
                         {tag && <span style={{ fontSize: 10, background: tag.color, color: '#fff', borderRadius: 10, padding: '2px 7px' }}>{tag.name}</span>}
                         {hasWarning && (
                           <span title="整備サイクル超過" style={{ fontSize: 15, lineHeight: 1 }}>⚠️</span>
                         )}
                       </div>
-                      <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 2 }}>
+                      <div style={{ fontSize: 12, color: 'var(--sub)', marginTop: 2 }}>
                         {[car.make, car.model, car.year && `${car.year}年`, car.color].filter(Boolean).join(' / ')}
                       </div>
-                      <div style={{ display: 'flex', gap: 10, marginTop: 6, fontSize: 12, color: '#6b7280', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: 10, marginTop: 6, fontSize: 12, color: 'var(--sub)', flexWrap: 'wrap' }}>
                         <span>📏 {stats.totalDistance.toFixed(0)}km</span>
                         {stats.routeCount > 0 && <span>⚡ 最高{stats.maxSpeed.toFixed(0)}km/h</span>}
                         {avgEff && <span>⛽ {avgEff.toFixed(1)}km/L</span>}
@@ -808,19 +808,19 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                     {/* アクション */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-end' }}>
                       <button
-                        style={{ ...s.smallBtn, ...(isActive ? { background: '#2563eb', color: '#fff', borderColor: '#2563eb', fontWeight: 700 } : { background: '#f8f9fa', color: '#374151' }) }}
+                        style={{ ...s.smallBtn, ...(isActive ? { background: 'var(--accent)', color: 'var(--ink)', borderColor: 'var(--accent)', fontWeight: 700 } : { background: 'var(--box)', color: 'var(--fg)' }) }}
                         onClick={e => { e.stopPropagation(); onSetActiveCar(isActive ? null : car); }}
                       >
                         {isActive ? '✓ 使用中' : '選択する'}
                       </button>
-                      <button style={{ ...s.smallBtn, color: '#ef4444', borderColor: '#fecaca' }} onClick={e => { e.stopPropagation(); handleDeleteCar(car); }}>削除</button>
+                      <button style={{ ...s.smallBtn, color: 'var(--danger)', borderColor: 'var(--danger-bg)' }} onClick={e => { e.stopPropagation(); handleDeleteCar(car); }}>削除</button>
                     </div>
                   </div>
                 </div>
 
                 {/* 展開パネル */}
                 {isExpanded && (
-                  <div style={{ background: '#f8faff', borderTop: '1px solid #e8eaed' }}>
+                  <div style={{ background: 'var(--box)', borderTop: '1px solid var(--edge)' }}>
                     {/* フルワイド写真 */}
                     {(_carPhotoBlobUrls[car.id!] || car.photoUrl) && (
                       <div style={{ position: 'relative' }}>
@@ -848,12 +848,12 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                       </div>
                     )}
                     {/* タブ */}
-                    <div style={{ display: 'flex', borderBottom: '1px solid #e8eaed' }}>
+                    <div style={{ display: 'flex', borderBottom: '1px solid var(--edge)' }}>
                       {(['stats', ...(car.vehicleType !== 'bicycle' ? ['fuel'] : []), 'maintenance'] as DetailTab[]).map(tab => (
                         <button
                           key={tab}
                           onClick={() => handleSwitchTab(tab, car)}
-                          style={{ flex: 1, padding: '10px 4px', background: 'none', border: 'none', borderBottom: detailTab === tab ? '2px solid #2563eb' : '2px solid transparent', color: detailTab === tab ? '#2563eb' : '#6b7280', cursor: 'pointer', fontSize: 12, fontWeight: detailTab === tab ? 700 : 400 }}
+                          style={{ flex: 1, padding: '10px 4px', background: 'none', border: 'none', borderBottom: detailTab === tab ? '2px solid var(--accent)' : '2px solid transparent', color: detailTab === tab ? 'var(--accent)' : 'var(--sub)', cursor: 'pointer', fontSize: 12, fontWeight: detailTab === tab ? 700 : 400 }}
                         >
                           {tab === 'stats' ? '📊 統計' : tab === 'fuel' ? '⛽ 燃費' : (
                             <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -870,14 +870,14 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                       <div style={{ padding: '16px 18px' }}>
                         {/* タグ表示と変更 */}
                         <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: 11, color: '#9ca3af' }}>統計タグ:</span>
+                          <span style={{ fontSize: 11, color: 'var(--sub)' }}>統計タグ:</span>
                           {tag
                             ? <span style={{ fontSize: 11, background: tag.color, color: '#fff', borderRadius: 10, padding: '2px 8px', fontWeight: 600 }}>{tag.name}</span>
-                            : <span style={{ fontSize: 11, color: '#ef4444' }}>未設定 / 削除済み</span>
+                            : <span style={{ fontSize: 11, color: 'var(--danger)' }}>未設定 / 削除済み</span>
                           }
                           <button
                             onClick={() => setTagPickerCarId(tagPickerCarId === car.id ? null : car.id!)}
-                            style={{ fontSize: 11, color: '#2563eb', background: 'none', border: '1px solid #bfdbfe', borderRadius: 6, padding: '2px 8px', cursor: 'pointer' }}
+                            style={{ fontSize: 11, color: 'var(--accent)', background: 'none', border: '1px solid var(--line)', borderRadius: 6, padding: '2px 8px', cursor: 'pointer' }}
                           >
                             変更
                           </button>
@@ -887,14 +887,14 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                         </div>
                         {/* タグピッカー */}
                         {tagPickerCarId === car.id && (
-                          <div style={{ background: '#f8f9fa', border: '1px solid #e8eaed', borderRadius: 8, padding: 10, marginBottom: 12 }}>
-                            <p style={{ fontSize: 11, color: '#6b7280', margin: '0 0 8px' }}>統計に使うタグを選択:</p>
+                          <div style={{ background: 'var(--box)', border: '1px solid var(--edge)', borderRadius: 8, padding: 10, marginBottom: 12 }}>
+                            <p style={{ fontSize: 11, color: 'var(--sub)', margin: '0 0 8px' }}>統計に使うタグを選択:</p>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                               {tags.map(t => (
                                 <button
                                   key={t.id}
                                   onClick={() => { if (car.id && t.id) handleChangeCarTag(car.id, t.id); }}
-                                  style={{ fontSize: 11, background: car.tagId === t.id ? t.color : '#fff', color: car.tagId === t.id ? '#fff' : '#374151', border: `1px solid ${t.color}`, borderRadius: 10, padding: '3px 10px', cursor: 'pointer', fontWeight: car.tagId === t.id ? 700 : 400 }}
+                                  style={{ fontSize: 11, background: car.tagId === t.id ? t.color : 'var(--panel)', color: car.tagId === t.id ? '#fff' : 'var(--fg)', border: `1px solid ${t.color}`, borderRadius: 10, padding: '3px 10px', cursor: 'pointer', fontWeight: car.tagId === t.id ? 700 : 400 }}
                                 >
                                   {t.name}
                                 </button>
@@ -905,7 +905,7 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                         {onRefreshRoutes && (
                           <button
                             onClick={async () => { await onRefreshRoutes(); showToast('統計を更新しました'); }}
-                            style={{ width: '100%', background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 8, padding: '7px', color: '#0369a1', cursor: 'pointer', fontSize: 12, fontWeight: 600, marginBottom: 12 }}
+                            style={{ width: '100%', background: 'var(--tint)', border: '1px solid var(--line)', borderRadius: 8, padding: '7px', color: 'var(--accent)', cursor: 'pointer', fontSize: 12, fontWeight: 600, marginBottom: 12 }}
                           >
                             🔄 ルートを再読み込みして統計を更新
                           </button>
@@ -913,13 +913,13 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                           {/* 総走行距離（編集可能） */}
                           <div
-                            style={{ background: '#fff', borderRadius: 10, padding: '12px 14px', border: '1px solid #e8eaed', cursor: 'pointer' }}
+                            style={{ background: 'var(--panel)', borderRadius: 10, padding: '12px 14px', border: '1px solid var(--edge)', cursor: 'pointer' }}
                             title="クリックして編集"
                             onClick={() => setEditCarOdometer({ carId: car.id!, value: displayOdometer.toFixed(0) })}
                           >
-                            <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 4, display: 'flex', justifyContent: 'space-between' }}>
+                            <div style={{ fontSize: 11, color: 'var(--sub)', marginBottom: 4, display: 'flex', justifyContent: 'space-between' }}>
                               総走行距離
-                              <span style={{ fontSize: 10, color: '#2563eb' }}>✏ 編集</span>
+                              <span style={{ fontSize: 10, color: 'var(--accent)' }}>✏ 編集</span>
                             </div>
                             {editCarOdometer?.carId === car.id ? (
                               <input
@@ -929,13 +929,13 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                                 onChange={e => setEditCarOdometer(prev => prev ? { ...prev, value: e.target.value } : null)}
                                 onBlur={() => handleSaveCarOdometer(car.id!, editCarOdometer.value)}
                                 onKeyDown={e => { if (e.key === 'Enter') handleSaveCarOdometer(car.id!, editCarOdometer.value); if (e.key === 'Escape') setEditCarOdometer(null); }}
-                                style={{ width: '100%', fontSize: 16, fontWeight: 700, border: '1.5px solid #2563eb', borderRadius: 6, padding: '2px 6px', outline: 'none', boxSizing: 'border-box' }}
+                                style={{ width: '100%', fontSize: 16, fontWeight: 700, border: '1.5px solid var(--accent)', borderRadius: 6, padding: '2px 6px', outline: 'none', boxSizing: 'border-box' }}
                                 onClick={e => e.stopPropagation()}
                               />
                             ) : (
-                              <div style={{ fontSize: 18, fontWeight: 700, color: '#1f2937' }}>
+                              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--fg)' }}>
                                 {displayOdometer.toFixed(1)} km
-                                {car.odometerKm != null && <span style={{ fontSize: 10, color: '#9ca3af', fontWeight: 400, marginLeft: 4 }}>+{distanceAfter.toFixed(0)}km</span>}
+                                {car.odometerKm != null && <span style={{ fontSize: 10, color: 'var(--sub)', fontWeight: 400, marginLeft: 4 }}>+{distanceAfter.toFixed(0)}km</span>}
                               </div>
                             )}
                           </div>
@@ -945,10 +945,10 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                             { label: '走行記録', value: `${stats.routeCount} 件` },
                             { label: '平均燃費', value: avgEff ? `${avgEff.toFixed(1)} km/L` : '—', sub: avgEff ? `${effIntervals.length}回分` : '燃費タブで記録' },
                           ].map(item => (
-                            <div key={item.label} style={{ background: '#fff', borderRadius: 10, padding: '12px 14px', border: '1px solid #e8eaed' }}>
-                              <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 4 }}>{item.label}</div>
-                              <div style={{ fontSize: 18, fontWeight: 700, color: '#1f2937' }}>{item.value}</div>
-                              {'sub' in item && <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 2 }}>{item.sub}</div>}
+                            <div key={item.label} style={{ background: 'var(--panel)', borderRadius: 10, padding: '12px 14px', border: '1px solid var(--edge)' }}>
+                              <div style={{ fontSize: 11, color: 'var(--sub)', marginBottom: 4 }}>{item.label}</div>
+                              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--fg)' }}>{item.value}</div>
+                              {'sub' in item && <div style={{ fontSize: 10, color: 'var(--sub)', marginTop: 2 }}>{item.sub}</div>}
                             </div>
                           ))}
                         </div>
@@ -960,37 +960,37 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                       <div style={{ padding: '12px 18px' }}>
                         <button
                           onClick={() => setShowAddFuel(car.id!)}
-                          style={{ width: '100%', background: '#fff', border: '1.5px dashed #2563eb', borderRadius: 8, padding: '8px', color: '#2563eb', cursor: 'pointer', fontSize: 13, marginBottom: 10 }}
+                          style={{ width: '100%', background: 'var(--panel)', border: '1.5px dashed var(--accent)', borderRadius: 8, padding: '8px', color: 'var(--accent)', cursor: 'pointer', fontSize: 13, marginBottom: 10 }}
                         >
                           + 給油を記録
                         </button>
-                        {enriched.length === 0 && <p style={{ color: '#9ca3af', fontSize: 13, textAlign: 'center', padding: '16px 0' }}>給油記録がありません</p>}
+                        {enriched.length === 0 && <p style={{ color: 'var(--sub)', fontSize: 13, textAlign: 'center', padding: '16px 0' }}>給油記録がありません</p>}
                         {enriched.map(log => (
-                          <div key={log.id} style={{ background: '#fff', borderRadius: 8, padding: '10px 12px', marginBottom: 8, border: '1px solid #e8eaed' }}>
+                          <div key={log.id} style={{ background: 'var(--panel)', borderRadius: 8, padding: '10px 12px', marginBottom: 8, border: '1px solid var(--edge)' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                               <div>
-                                <div style={{ fontSize: 12, color: '#9ca3af' }}>{new Date(log.timestamp).toLocaleDateString('ja-JP')}</div>
-                                <div style={{ fontSize: 14, fontWeight: 600, color: '#1f2937', marginTop: 2 }}>
+                                <div style={{ fontSize: 12, color: 'var(--sub)' }}>{new Date(log.timestamp).toLocaleDateString('ja-JP')}</div>
+                                <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--fg)', marginTop: 2 }}>
                                   {log.liters.toFixed(2)} L
-                                  {log.totalCost && <span style={{ color: '#6b7280', fontWeight: 400, fontSize: 12 }}> ／ ¥{log.totalCost.toLocaleString()}</span>}
-                                  {log.pricePerLiter && <span style={{ color: '#6b7280', fontWeight: 400, fontSize: 12 }}> ({log.pricePerLiter.toFixed(0)}円/L)</span>}
+                                  {log.totalCost && <span style={{ color: 'var(--sub)', fontWeight: 400, fontSize: 12 }}> ／ ¥{log.totalCost.toLocaleString()}</span>}
+                                  {log.pricePerLiter && <span style={{ color: 'var(--sub)', fontWeight: 400, fontSize: 12 }}> ({log.pricePerLiter.toFixed(0)}円/L)</span>}
                                 </div>
                                 {log.distanceSince != null && (
-                                  <div style={{ fontSize: 12, color: '#6b7280', marginTop: 3 }}>
+                                  <div style={{ fontSize: 12, color: 'var(--sub)', marginTop: 3 }}>
                                     走行: {log.distanceSince.toFixed(1)} km
-                                    {log.efficiency && <span style={{ color: '#2563eb', fontWeight: 600, marginLeft: 8 }}> → {log.efficiency.toFixed(1)} km/L</span>}
+                                    {log.efficiency && <span style={{ color: 'var(--accent)', fontWeight: 600, marginLeft: 8 }}> → {log.efficiency.toFixed(1)} km/L</span>}
                                     <button
                                       onClick={() => showEffBreakdown(car, log, fLogs)}
                                       title="この燃費の内訳（カウントしたルート・除外されたルート）を表示"
-                                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af', fontSize: 12, marginLeft: 6, padding: 0 }}
+                                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--sub)', fontSize: 12, marginLeft: 6, padding: 0 }}
                                     >🔍</button>
                                   </div>
                                 )}
-                                {!log.isFull && <span style={{ fontSize: 10, color: '#f59e0b', background: '#fef3c7', borderRadius: 4, padding: '1px 5px' }}>非満タン</span>}
+                                {!log.isFull && <span style={{ fontSize: 10, color: '#f59e0b', background: 'var(--warn-bg)', borderRadius: 4, padding: '1px 5px' }}>非満タン</span>}
                               </div>
                               <div style={{ display: 'flex', gap: 4 }}>
-                                <button onClick={() => handleOpenEditFuel(log)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6b7280', fontSize: 13 }}>✏️</button>
-                                <button onClick={() => handleDeleteFuel(car.id!, log.id!)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af', fontSize: 14 }}>🗑</button>
+                                <button onClick={() => handleOpenEditFuel(log)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--sub)', fontSize: 13 }}>✏️</button>
+                                <button onClick={() => handleDeleteFuel(car.id!, log.id!)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--sub)', fontSize: 14 }}>🗑</button>
                               </div>
                             </div>
                           </div>
@@ -1006,11 +1006,11 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                             if (displayOdometer > 0) setMaintForm(f => ({ ...f, odometerKm: Math.round(displayOdometer).toString() }));
                             setShowAddMaint(car.id!);
                           }}
-                          style={{ width: '100%', background: '#fff', border: '1.5px dashed #2563eb', borderRadius: 8, padding: '8px', color: '#2563eb', cursor: 'pointer', fontSize: 13, marginBottom: 10 }}
+                          style={{ width: '100%', background: 'var(--panel)', border: '1.5px dashed var(--accent)', borderRadius: 8, padding: '8px', color: 'var(--accent)', cursor: 'pointer', fontSize: 13, marginBottom: 10 }}
                         >
                           + 整備を記録
                         </button>
-                        {mLogs.length === 0 && <p style={{ color: '#9ca3af', fontSize: 13, textAlign: 'center', padding: '16px 0' }}>整備記録がありません</p>}
+                        {mLogs.length === 0 && <p style={{ color: 'var(--sub)', fontSize: 13, textAlign: 'center', padding: '16px 0' }}>整備記録がありません</p>}
                         {mLogs.map(log => {
                           const elapsed = elapsedSince(log.timestamp);
                           const kmDriven = kmSinceMaint(log.odometerKm, displayOdometer, log.timestamp, routes, tags, car.tagId);
@@ -1020,25 +1020,25 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                           const due = isLatest ? maintDueStatus(log, kmDriven) : null;
                           const isWarning = due != null;
                           return (
-                            <div key={log.id} style={{ borderRadius: 8, padding: '10px 12px', marginBottom: 8, border: `1px solid ${isWarning ? '#fca5a5' : '#e8eaed'}`, background: isWarning ? '#fff5f5' : '#fff' }}>
+                            <div key={log.id} style={{ borderRadius: 8, padding: '10px 12px', marginBottom: 8, border: `1px solid ${isWarning ? '#fca5a5' : 'var(--edge)'}`, background: isWarning ? '#fff5f5' : 'var(--panel)' }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                                 <div>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                    <span style={{ fontSize: 13, fontWeight: 700, color: '#1f2937' }}>{label}</span>
+                                    <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--fg)' }}>{label}</span>
                                     {isWarning && <span style={{ fontSize: 10, background: due!.overdue ? '#ef4444' : '#f59e0b', color: '#fff', borderRadius: 4, padding: '1px 5px' }}>{due!.overdue ? '要点検' : 'そろそろ'}</span>}
-                                    {!isLatest && (log.nextDueMonths || log.nextDueKm) && <span style={{ fontSize: 10, background: '#f3f4f6', color: '#6b7280', borderRadius: 4, padding: '1px 5px' }}>次の記録あり</span>}
+                                    {!isLatest && (log.nextDueMonths || log.nextDueKm) && <span style={{ fontSize: 10, background: 'var(--box)', color: 'var(--sub)', borderRadius: 4, padding: '1px 5px' }}>次の記録あり</span>}
                                   </div>
-                                  <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 2 }}>{new Date(log.timestamp).toLocaleDateString('ja-JP')}</div>
-                                  <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>
+                                  <div style={{ fontSize: 12, color: 'var(--sub)', marginTop: 2 }}>{new Date(log.timestamp).toLocaleDateString('ja-JP')}</div>
+                                  <div style={{ fontSize: 12, color: 'var(--sub)', marginTop: 4 }}>
                                     経過: <strong>{elapsed}</strong> / {kmDriven.toFixed(0)} km
                                   </div>
                                   {(log.nextDueMonths || log.nextDueKm) && (
-                                    <div style={{ fontSize: 11, color: due ? (due.overdue ? '#ef4444' : '#d97706') : '#9ca3af', marginTop: 2 }}>
+                                    <div style={{ fontSize: 11, color: due ? (due.overdue ? 'var(--danger)' : '#d97706') : 'var(--sub)', marginTop: 2 }}>
                                       次回目安: {log.nextDueMonths && `${log.nextDueMonths}ヶ月`} {log.nextDueKm && `/ ${log.nextDueKm.toLocaleString()}km`}
                                       {due && <span style={{ fontWeight: 600 }}>（{due.detail}）</span>}
                                     </div>
                                   )}
-                                  <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
+                                  <div style={{ fontSize: 11, color: 'var(--sub)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
                                     施工時:&nbsp;
                                     {editOdometer?.logId === log.id ? (
                                       <input
@@ -1048,12 +1048,12 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                                         onChange={e => setEditOdometer(prev => prev ? { ...prev, value: e.target.value } : null)}
                                         onBlur={() => editOdometer && handleSaveOdometer(car.id!, log.id!, editOdometer.value)}
                                         onKeyDown={e => { if (e.key === 'Enter' && editOdometer) handleSaveOdometer(car.id!, log.id!, editOdometer.value); if (e.key === 'Escape') setEditOdometer(null); }}
-                                        style={{ width: 80, fontSize: 11, padding: '1px 4px', border: '1px solid #2563eb', borderRadius: 4, outline: 'none' }}
+                                        style={{ width: 80, fontSize: 11, padding: '1px 4px', border: '1px solid var(--accent)', borderRadius: 4, outline: 'none' }}
                                         onClick={e => e.stopPropagation()}
                                       />
                                     ) : (
                                       <span
-                                        style={{ cursor: 'pointer', borderBottom: '1px dashed #d1d5db', color: log.odometerKm ? '#6b7280' : '#d1d5db' }}
+                                        style={{ cursor: 'pointer', borderBottom: '1px dashed var(--edge)', color: log.odometerKm ? 'var(--sub)' : 'var(--sub)' }}
                                         title="クリックして編集"
                                         onClick={e => { e.stopPropagation(); setEditOdometer({ carId: car.id!, logId: log.id!, value: log.odometerKm?.toString() ?? '' }); }}
                                       >
@@ -1061,12 +1061,12 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                                       </span>
                                     )}
                                   </div>
-                                  {log.itemType && <div style={{ fontSize: 11, color: '#6b7280' }}>種類: {log.itemType}</div>}
-                                  {log.cost && <div style={{ fontSize: 11, color: '#9ca3af' }}>¥{log.cost.toLocaleString()}</div>}
+                                  {log.itemType && <div style={{ fontSize: 11, color: 'var(--sub)' }}>種類: {log.itemType}</div>}
+                                  {log.cost && <div style={{ fontSize: 11, color: 'var(--sub)' }}>¥{log.cost.toLocaleString()}</div>}
                                 </div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                                  <button onClick={() => openEditMaint(car.id!, log)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#2563eb', fontSize: 13 }}>✏️</button>
-                                  <button onClick={() => handleDeleteMaint(car.id!, log.id!)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af', fontSize: 14 }}>🗑</button>
+                                  <button onClick={() => openEditMaint(car.id!, log)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--accent)', fontSize: 13 }}>✏️</button>
+                                  <button onClick={() => handleDeleteMaint(car.id!, log.id!)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--sub)', fontSize: 14 }}>🗑</button>
                                 </div>
                               </div>
                             </div>
@@ -1082,19 +1082,19 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
 
           {/* 愛車追加フォーム */}
           {showAddCar && (
-            <div style={{ padding: '16px 18px', background: '#f8faff', borderBottom: '1px solid #e8eaed' }}>
+            <div style={{ padding: '16px 18px', background: 'var(--box)', borderBottom: '1px solid var(--edge)' }}>
               <p style={s.sectionTitle}>新しい愛車を追加</p>
 
               {/* 写真 */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
                 <div
-                  style={{ width: 64, height: 64, borderRadius: 12, background: '#f3f4f6', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', border: '2px dashed #e8eaed' }}
+                  style={{ width: 64, height: 64, borderRadius: 12, background: 'var(--box)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', border: '2px dashed var(--edge)' }}
                   onClick={() => photoInputRef.current?.click()}
                 >
                   {photoPreview ? <img src={photoPreview} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ fontSize: 32 }}>📷</span>}
                 </div>
                 <input ref={photoInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handlePhotoChange} />
-                <span style={{ fontSize: 12, color: '#9ca3af' }}>写真をタップして選択</span>
+                <span style={{ fontSize: 12, color: 'var(--sub)' }}>写真をタップして選択</span>
               </div>
 
               {/* 種別トグル */}
@@ -1103,7 +1103,7 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                   <button
                     key={vt}
                     onClick={() => setForm(f => ({ ...f, vehicleType: vt }))}
-                    style={{ flex: 1, padding: '8px', borderRadius: 8, border: `1.5px solid ${form.vehicleType === vt ? '#2563eb' : '#e8eaed'}`, background: form.vehicleType === vt ? '#eff6ff' : '#f8f9fa', color: form.vehicleType === vt ? '#2563eb' : '#6b7280', cursor: 'pointer', fontSize: 13, fontWeight: form.vehicleType === vt ? 700 : 400 }}
+                    style={{ flex: 1, padding: '8px', borderRadius: 8, border: `1.5px solid ${form.vehicleType === vt ? 'var(--accent)' : 'var(--edge)'}`, background: form.vehicleType === vt ? 'var(--tint)' : 'var(--box)', color: form.vehicleType === vt ? 'var(--accent)' : 'var(--sub)', cursor: 'pointer', fontSize: 13, fontWeight: form.vehicleType === vt ? 700 : 400 }}
                   >
                     {vt === 'car' ? '🚗 車' : '🚲 自転車'}
                   </button>
@@ -1120,7 +1120,7 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
 
               {/* タグ自動作成 */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13, color: '#374151' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13, color: 'var(--fg)' }}>
                   <input type="checkbox" checked={form.createTag} onChange={e => setForm(f => ({ ...f, createTag: e.target.checked }))} />
                   タグを自動作成（ルート紐付け用）
                 </label>
@@ -1128,16 +1128,16 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
               {form.createTag && (
                 <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
                   {TAG_COLORS.map(c => (
-                    <button key={c} onClick={() => setForm(f => ({ ...f, tagColor: c }))} style={{ width: 24, height: 24, borderRadius: '50%', background: c, cursor: 'pointer', border: form.tagColor === c ? '3px solid #1f2937' : '2px solid transparent', outline: form.tagColor === c ? '2px solid #fff' : 'none', outlineOffset: -3 }} />
+                    <button key={c} onClick={() => setForm(f => ({ ...f, tagColor: c }))} style={{ width: 24, height: 24, borderRadius: '50%', background: c, cursor: 'pointer', border: form.tagColor === c ? '3px solid var(--fg)' : '2px solid transparent', outline: form.tagColor === c ? '2px solid #fff' : 'none', outlineOffset: -3 }} />
                   ))}
                 </div>
               )}
 
               <div style={{ display: 'flex', gap: 8 }}>
-                <button onClick={handleSaveCar} disabled={saving || !form.nickname.trim()} style={{ flex: 1, background: '#2563eb', color: '#fff', border: 'none', borderRadius: 8, padding: '10px', cursor: 'pointer', fontSize: 14, fontWeight: 600, opacity: saving || !form.nickname.trim() ? 0.6 : 1 }}>
+                <button onClick={handleSaveCar} disabled={saving || !form.nickname.trim()} style={{ flex: 1, background: 'var(--accent)', color: 'var(--ink)', border: 'none', borderRadius: 8, padding: '10px', cursor: 'pointer', fontSize: 14, fontWeight: 600, opacity: saving || !form.nickname.trim() ? 0.6 : 1 }}>
                   {saving ? '保存中...' : '追加'}
                 </button>
-                <button onClick={() => { setShowAddCar(false); setForm({ nickname: '', make: '', model: '', year: '', color: '', createTag: true, tagColor: TAG_COLORS[4], vehicleType: 'car' }); setPhotoFile(null); setPhotoPreview(null); }} style={{ flex: 1, background: '#f8f9fa', color: '#374151', border: '1px solid #e8eaed', borderRadius: 8, padding: '10px', cursor: 'pointer', fontSize: 14 }}>
+                <button onClick={() => { setShowAddCar(false); setForm({ nickname: '', make: '', model: '', year: '', color: '', createTag: true, tagColor: TAG_COLORS[4], vehicleType: 'car' }); setPhotoFile(null); setPhotoPreview(null); }} style={{ flex: 1, background: 'var(--box)', color: 'var(--fg)', border: '1px solid var(--edge)', borderRadius: 8, padding: '10px', cursor: 'pointer', fontSize: 14 }}>
                   キャンセル
                 </button>
               </div>
@@ -1147,8 +1147,8 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
 
         {/* 追加ボタン */}
         {!showAddCar && (
-          <div style={{ padding: '12px 18px', borderTop: '1px solid #e8eaed' }}>
-            <button onClick={() => setShowAddCar(true)} style={{ width: '100%', background: '#f8f9fa', border: '1.5px dashed #2563eb', borderRadius: 10, padding: '12px', color: '#2563eb', cursor: 'pointer', fontSize: 14, fontWeight: 600 }}>
+          <div style={{ padding: '12px 18px', borderTop: '1px solid var(--edge)' }}>
+            <button onClick={() => setShowAddCar(true)} style={{ width: '100%', background: 'var(--box)', border: '1.5px dashed var(--accent)', borderRadius: 10, padding: '12px', color: 'var(--accent)', cursor: 'pointer', fontSize: 14, fontWeight: 600 }}>
               + 愛車を追加
             </button>
           </div>
@@ -1159,21 +1159,21 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
       {/* 給油記録編集モーダル */}
       {editFuelLog && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 4000, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setEditFuelLog(null)}>
-          <div style={{ background: '#fff', borderRadius: 14, padding: 24, width: 340, boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }} onClick={e => e.stopPropagation()}>
-            <h3 style={{ color: '#1f2937', fontSize: 16, fontWeight: 700, marginBottom: 16 }}>⛽ 給油記録を編集</h3>
-            <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 4 }}>日時</div>
+          <div style={{ background: 'var(--panel)', borderRadius: 14, padding: 24, width: 340, boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }} onClick={e => e.stopPropagation()}>
+            <h3 style={{ color: 'var(--fg)', fontSize: 16, fontWeight: 700, marginBottom: 16 }}>⛽ 給油記録を編集</h3>
+            <div style={{ fontSize: 12, color: 'var(--sub)', marginBottom: 4 }}>日時</div>
             <input style={s.input} type="datetime-local" value={editFuelForm.date} onChange={e => setEditFuelForm(f => ({ ...f, date: e.target.value }))} />
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 4 }}>給油量 (L)</div>
+                <div style={{ fontSize: 12, color: 'var(--sub)', marginBottom: 4 }}>給油量 (L)</div>
                 <input style={s.input} type="number" step="0.01" value={editFuelForm.liters} onChange={e => setEditFuelForm(f => ({ ...f, liters: e.target.value }))} />
               </div>
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 4 }}>単価 (円/L)</div>
+                <div style={{ fontSize: 12, color: 'var(--sub)', marginBottom: 4 }}>単価 (円/L)</div>
                 <input style={s.input} type="number" value={editFuelForm.pricePerLiter} onChange={e => setEditFuelForm(f => ({ ...f, pricePerLiter: e.target.value }))} />
               </div>
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 4 }}>合計 (円)</div>
+                <div style={{ fontSize: 12, color: 'var(--sub)', marginBottom: 4 }}>合計 (円)</div>
                 <input style={s.input} type="number" value={editFuelForm.totalCost} onChange={e => setEditFuelForm(f => ({ ...f, totalCost: e.target.value }))} />
               </div>
             </div>
@@ -1183,8 +1183,8 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
             </label>
             <input style={s.input} placeholder="メモ（任意）" value={editFuelForm.notes} onChange={e => setEditFuelForm(f => ({ ...f, notes: e.target.value }))} />
             <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-              <button onClick={() => setEditFuelLog(null)} style={{ flex: 1, padding: '9px', background: '#f3f4f6', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 14 }}>キャンセル</button>
-              <button onClick={handleSaveEditFuel} style={{ flex: 2, padding: '9px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 14, fontWeight: 700 }}>保存</button>
+              <button onClick={() => setEditFuelLog(null)} style={{ flex: 1, padding: '9px', background: 'var(--box)', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 14 }}>キャンセル</button>
+              <button onClick={handleSaveEditFuel} style={{ flex: 2, padding: '9px', background: 'var(--accent)', color: 'var(--ink)', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 14, fontWeight: 700 }}>保存</button>
             </div>
           </div>
         </div>
@@ -1193,22 +1193,22 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
       {/* 整備記録編集モーダル */}
       {editMaintModal && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 4000, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setEditMaintModal(null)}>
-          <div style={{ background: '#fff', borderRadius: 14, padding: 24, width: 320, boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }} onClick={e => e.stopPropagation()}>
-            <h3 style={{ color: '#1f2937', fontSize: 16, fontWeight: 700, marginBottom: 4 }}>✏️ 整備記録を編集</h3>
-            <div style={{ fontSize: 12, color: '#9ca3af', marginBottom: 8 }}>{MAINTENANCE_LABELS[editMaintModal.log.type]}</div>
+          <div style={{ background: 'var(--panel)', borderRadius: 14, padding: 24, width: 320, boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }} onClick={e => e.stopPropagation()}>
+            <h3 style={{ color: 'var(--fg)', fontSize: 16, fontWeight: 700, marginBottom: 4 }}>✏️ 整備記録を編集</h3>
+            <div style={{ fontSize: 12, color: 'var(--sub)', marginBottom: 8 }}>{MAINTENANCE_LABELS[editMaintModal.log.type]}</div>
             <input style={s.input} type="date" value={editMaintForm.date} onChange={e => setEditMaintForm(f => ({ ...f, date: e.target.value }))} />
             {(editMaintModal.log.type === 'oil' || editMaintModal.log.type === 'tire') && (
               <input style={s.input} placeholder={editMaintModal.log.type === 'oil' ? 'オイル銘柄（任意）' : 'タイヤ銘柄（任意）'} value={editMaintForm.itemType} onChange={e => setEditMaintForm(f => ({ ...f, itemType: e.target.value }))} />
             )}
-            <p style={{ fontSize: 11, color: '#9ca3af', marginBottom: 6 }}>次回目安</p>
+            <p style={{ fontSize: 11, color: 'var(--sub)', marginBottom: 6 }}>次回目安</p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <input style={s.input} placeholder="〇ヶ月後" type="number" value={editMaintForm.nextDueMonths} onChange={e => setEditMaintForm(f => ({ ...f, nextDueMonths: e.target.value }))} />
               <input style={s.input} placeholder="〇km後" type="number" value={editMaintForm.nextDueKm} onChange={e => setEditMaintForm(f => ({ ...f, nextDueKm: e.target.value }))} />
             </div>
             <input style={s.input} placeholder="メモ（任意）" value={editMaintForm.notes} onChange={e => setEditMaintForm(f => ({ ...f, notes: e.target.value }))} />
             <div style={{ display: 'flex', gap: 8 }}>
-              <button onClick={handleUpdateMaint} style={{ flex: 1, background: '#2563eb', color: '#fff', border: 'none', borderRadius: 8, padding: '10px', cursor: 'pointer', fontSize: 14, fontWeight: 600 }}>保存</button>
-              <button onClick={() => setEditMaintModal(null)} style={{ flex: 1, background: '#f8f9fa', color: '#374151', border: '1px solid #e8eaed', borderRadius: 8, padding: '10px', cursor: 'pointer', fontSize: 14 }}>キャンセル</button>
+              <button onClick={handleUpdateMaint} style={{ flex: 1, background: 'var(--accent)', color: 'var(--ink)', border: 'none', borderRadius: 8, padding: '10px', cursor: 'pointer', fontSize: 14, fontWeight: 600 }}>保存</button>
+              <button onClick={() => setEditMaintModal(null)} style={{ flex: 1, background: 'var(--box)', color: 'var(--fg)', border: '1px solid var(--edge)', borderRadius: 8, padding: '10px', cursor: 'pointer', fontSize: 14 }}>キャンセル</button>
             </div>
           </div>
         </div>
@@ -1217,20 +1217,20 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
 
       {showAddFuel && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 4000, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setShowAddFuel(null)}>
-          <div style={{ background: '#fff', borderRadius: 14, padding: 24, width: 320, boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }} onClick={e => e.stopPropagation()}>
-            <h3 style={{ color: '#1f2937', fontSize: 16, fontWeight: 700, marginBottom: 16 }}>⛽ 給油を記録</h3>
+          <div style={{ background: 'var(--panel)', borderRadius: 14, padding: 24, width: 320, boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }} onClick={e => e.stopPropagation()}>
+            <h3 style={{ color: 'var(--fg)', fontSize: 16, fontWeight: 700, marginBottom: 16 }}>⛽ 給油を記録</h3>
             <input style={s.input} type="date" value={fuelForm.date} onChange={e => setFuelForm(f => ({ ...f, date: e.target.value }))} />
             <input style={s.input} placeholder="給油量 (L) ※必須" type="number" step="0.01" value={fuelForm.liters} onChange={e => setFuelForm(f => ({ ...f, liters: e.target.value }))} />
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <input style={s.input} placeholder="単価 (円/L)" type="number" value={fuelForm.pricePerLiter} onChange={e => setFuelForm(f => ({ ...f, pricePerLiter: e.target.value }))} />
               <input style={s.input} placeholder="合計金額 (円)" type="number" value={fuelForm.totalCost} onChange={e => setFuelForm(f => ({ ...f, totalCost: e.target.value }))} />
             </div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#374151', marginBottom: 10, cursor: 'pointer' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--fg)', marginBottom: 10, cursor: 'pointer' }}>
               <input type="checkbox" checked={fuelForm.isFull} onChange={e => setFuelForm(f => ({ ...f, isFull: e.target.checked }))} />
               満タン給油（燃費計算に使用）
             </label>
             <input style={s.input} placeholder="メモ（任意）" value={fuelForm.notes} onChange={e => setFuelForm(f => ({ ...f, notes: e.target.value }))} />
-            <button onClick={() => handleSaveFuel(showAddFuel)} disabled={!fuelForm.liters || savingFuel} style={{ width: '100%', background: '#2563eb', color: '#fff', border: 'none', borderRadius: 8, padding: '11px', cursor: 'pointer', fontSize: 14, fontWeight: 600, opacity: !fuelForm.liters || savingFuel ? 0.6 : 1 }}>
+            <button onClick={() => handleSaveFuel(showAddFuel)} disabled={!fuelForm.liters || savingFuel} style={{ width: '100%', background: 'var(--accent)', color: 'var(--ink)', border: 'none', borderRadius: 8, padding: '11px', cursor: 'pointer', fontSize: 14, fontWeight: 600, opacity: !fuelForm.liters || savingFuel ? 0.6 : 1 }}>
               {savingFuel ? '保存中...' : '記録する'}
             </button>
           </div>
@@ -1240,9 +1240,9 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
       {/* 整備記録モーダル */}
       {showAddMaint && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 4000, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setShowAddMaint(null)}>
-          <div style={{ background: '#fff', borderRadius: 14, padding: 24, width: 340, boxShadow: '0 8px 32px rgba(0,0,0,0.2)', maxHeight: '80vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
-            <h3 style={{ color: '#1f2937', fontSize: 16, fontWeight: 700, marginBottom: 16 }}>🔧 整備を記録</h3>
-            <select style={{ ...s.input, background: '#f8f9fa' }} value={maintForm.type} onChange={e => setMaintForm(f => ({ ...f, type: e.target.value as MaintenanceType }))}>
+          <div style={{ background: 'var(--panel)', borderRadius: 14, padding: 24, width: 340, boxShadow: '0 8px 32px rgba(0,0,0,0.2)', maxHeight: '80vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
+            <h3 style={{ color: 'var(--fg)', fontSize: 16, fontWeight: 700, marginBottom: 16 }}>🔧 整備を記録</h3>
+            <select style={{ ...s.input, background: 'var(--box)' }} value={maintForm.type} onChange={e => setMaintForm(f => ({ ...f, type: e.target.value as MaintenanceType }))}>
               {(Object.keys(MAINTENANCE_LABELS) as MaintenanceType[]).map(t => (
                 <option key={t} value={t}>{MAINTENANCE_LABELS[t]}</option>
               ))}
@@ -1258,13 +1258,13 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
               <input style={s.input} placeholder="施工時走行距離 (km)" type="number" value={maintForm.odometerKm} onChange={e => setMaintForm(f => ({ ...f, odometerKm: e.target.value }))} />
               <input style={s.input} placeholder="費用 (円)" type="number" value={maintForm.cost} onChange={e => setMaintForm(f => ({ ...f, cost: e.target.value }))} />
             </div>
-            <p style={{ fontSize: 11, color: '#9ca3af', marginBottom: 6 }}>次回目安（どちらか or 両方）</p>
+            <p style={{ fontSize: 11, color: 'var(--sub)', marginBottom: 6 }}>次回目安（どちらか or 両方）</p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <input style={s.input} placeholder="〇ヶ月後" type="number" value={maintForm.nextDueMonths} onChange={e => setMaintForm(f => ({ ...f, nextDueMonths: e.target.value }))} />
               <input style={s.input} placeholder="〇km後" type="number" value={maintForm.nextDueKm} onChange={e => setMaintForm(f => ({ ...f, nextDueKm: e.target.value }))} />
             </div>
             <input style={s.input} placeholder="メモ（任意）" value={maintForm.notes} onChange={e => setMaintForm(f => ({ ...f, notes: e.target.value }))} />
-            <button onClick={() => handleSaveMaint(showAddMaint)} disabled={savingMaint} style={{ width: '100%', background: '#2563eb', color: '#fff', border: 'none', borderRadius: 8, padding: '11px', cursor: 'pointer', fontSize: 14, fontWeight: 600, opacity: savingMaint ? 0.6 : 1 }}>
+            <button onClick={() => handleSaveMaint(showAddMaint)} disabled={savingMaint} style={{ width: '100%', background: 'var(--accent)', color: 'var(--ink)', border: 'none', borderRadius: 8, padding: '11px', cursor: 'pointer', fontSize: 14, fontWeight: 600, opacity: savingMaint ? 0.6 : 1 }}>
               {savingMaint ? '保存中...' : '記録する'}
             </button>
           </div>
@@ -1275,17 +1275,17 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
 }
 
 const sumRow: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, padding: '4px 0', fontSize: 13 };
-const sumRowLbl: React.CSSProperties = { minWidth: 40, color: '#6b7280', fontWeight: 600 };
-const sumRowVal: React.CSSProperties = { fontWeight: 700, color: '#1f2937', minWidth: 60 };
-const sumRowSub: React.CSSProperties = { color: '#9ca3af', fontSize: 12 };
+const sumRowLbl: React.CSSProperties = { minWidth: 40, color: 'var(--sub)', fontWeight: 600 };
+const sumRowVal: React.CSSProperties = { fontWeight: 700, color: 'var(--fg)', minWidth: 60 };
+const sumRowSub: React.CSSProperties = { color: 'var(--sub)', fontSize: 12 };
 
 const s: Record<string, React.CSSProperties> = {
   overlay:      { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', zIndex: 2000 },
-  panel:        { position: 'fixed', top: 0, left: 360, right: 0, height: '100vh', background: '#fff', zIndex: 2001, display: 'flex', flexDirection: 'column', boxShadow: '0 4px 32px rgba(0,0,0,0.18)', overflowY: 'hidden', borderLeft: '1px solid #e8eaed' },
-  header:       { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 20px', borderBottom: '1px solid #e8eaed', flexShrink: 0 },
-  title:        { color: '#1f2937', fontSize: 17, fontWeight: 700 },
-  closeBtn:     { background: 'none', border: 'none', color: '#9ca3af', fontSize: 18, cursor: 'pointer' },
-  sectionTitle: { color: '#9ca3af', fontSize: 11, textTransform: 'uppercase' as const, letterSpacing: 1, marginBottom: 10, fontWeight: 600 },
-  smallBtn:     { background: '#f8f9fa', border: '1px solid #e8eaed', borderRadius: 6, padding: '4px 10px', cursor: 'pointer', fontSize: 11, fontWeight: 500, color: '#374151', whiteSpace: 'nowrap' as const },
-  input:        { width: '100%', background: '#f8f9fa', color: '#1f2937', border: '1.5px solid #e8eaed', borderRadius: 8, padding: '9px 12px', fontSize: 13, outline: 'none', marginBottom: 8, boxSizing: 'border-box' as const },
+  panel:        { position: 'fixed', top: 0, left: 'var(--sheet-offset)', right: 0, height: '100vh', background: 'var(--panel)', zIndex: 2001, display: 'flex', flexDirection: 'column', boxShadow: '0 4px 32px rgba(0,0,0,0.18)', overflowY: 'hidden', borderLeft: '1px solid var(--edge)' },
+  header:       { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 20px', borderBottom: '1px solid var(--edge)', flexShrink: 0 },
+  title:        { color: 'var(--fg)', fontSize: 17, fontWeight: 700 },
+  closeBtn:     { background: 'none', border: 'none', color: 'var(--sub)', fontSize: 18, cursor: 'pointer' },
+  sectionTitle: { color: 'var(--sub)', fontSize: 11, textTransform: 'uppercase' as const, letterSpacing: 1, marginBottom: 10, fontWeight: 600 },
+  smallBtn:     { background: 'var(--box)', border: '1px solid var(--edge)', borderRadius: 6, padding: '4px 10px', cursor: 'pointer', fontSize: 11, fontWeight: 500, color: 'var(--fg)', whiteSpace: 'nowrap' as const },
+  input:        { width: '100%', background: 'var(--box)', color: 'var(--fg)', border: '1.5px solid var(--edge)', borderRadius: 8, padding: '9px 12px', fontSize: 13, outline: 'none', marginBottom: 8, boxSizing: 'border-box' as const },
 };

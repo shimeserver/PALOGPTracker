@@ -1,3 +1,4 @@
+import { Appearance, Brand, Icon } from '../components/Cockpit';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { signOut, type User } from 'firebase/auth';
 import { auth } from '../firebase/config';
@@ -197,24 +198,19 @@ export default function MainPage({ user }: Props) {
   };
 
   return (
-    <div style={styles.container}>
-      <div style={styles.sidebar}>
-        <div style={styles.sidebarHeader}>
-          <span style={styles.logo}>🗺️ PALOGPTracker</span>
-          <button style={styles.logoutBtn} onClick={() => signOut(auth)}>ログアウト</button>
-        </div>
-
-        <div style={styles.tabs}>
-          <button style={{ ...styles.tabBtn, ...(tab === 'routes' ? styles.tabBtnActive : {}) }} onClick={() => handleTabChange('routes')}>
-            📋 ルート
-          </button>
-          <button style={{ ...styles.tabBtn, ...(tab === 'landmarks' ? styles.tabBtnActive : {}) }} onClick={() => handleTabChange('landmarks')}>
-            ⭐ スポット
-          </button>
-          <button style={{ ...styles.tabBtn, ...(tab === 'segments' ? styles.tabBtnActive : {}) }} onClick={() => handleTabChange('segments')}>
-            ⏱ 区間
-          </button>
-        </div>
+    <div className="workspace">
+      <aside className="sidebar">
+        <header className="masthead">
+          <Brand />
+          <Appearance />
+          <button className="logout" title="ログアウト" aria-label="ログアウト" onClick={() => signOut(auth)}><Icon name="logout" /></button>
+        </header>
+        <nav className="tabs">
+          {([['routes', 'routes', 'ルート'], ['landmarks', 'pin', 'スポット'], ['segments', 'time', '区間']] as const)
+            .map(([key, icon, label]) => <button key={key} aria-pressed={tab === key} onClick={() => handleTabChange(key)}>
+              <Icon name={icon} />{label}
+            </button>)}
+        </nav>
 
         {maintDue.length > 0 && !maintBannerHidden && (
           <div
@@ -299,9 +295,9 @@ export default function MainPage({ user }: Props) {
             />
           </div>
         </div>
-      </div>
+      </aside>
 
-      <div style={styles.mapArea}>
+      <div className="map-area">
         <RouteMapView
           ref={mapViewRef}
           route={selectedRoute}
@@ -346,7 +342,7 @@ export default function MainPage({ user }: Props) {
         routes={routes}
       />
 
-      <PrefectureMapPanel
+      <PrefectureMapPanel cars={cars} tags={tags}
         open={prefsOpen}
         onClose={() => setPrefsOpen(false)}
         routes={routes}
@@ -398,17 +394,8 @@ export default function MainPage({ user }: Props) {
 }
 
 const styles: Record<string, React.CSSProperties> = {
-  container:     { display: 'flex', height: '100vh', overflow: 'hidden' },
-  sidebar:       { width: 400, background: '#ffffff', display: 'flex', flexDirection: 'column', borderRight: '1px solid #e8eaed', flexShrink: 0 },
-  sidebarHeader: { padding: '16px 20px', borderBottom: '1px solid #e8eaed', display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
-  logo:          { color: '#2563eb', fontWeight: 700, fontSize: 15 },
-  logoutBtn:     { background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: 12 },
-  tabs:          { display: 'flex', borderBottom: '1px solid #e8eaed' },
-  tabBtn:        { flex: 1, padding: '12px 8px', background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', fontSize: 13, fontWeight: 500 },
-  tabBtnActive:  { color: '#2563eb', borderBottom: '2px solid #2563eb' },
   panelContent:  { flex: 1, overflow: 'auto' },
-  maintBanner:   { display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px 8px 16px', background: '#fffbeb', borderBottom: '1px solid #fde68a', color: '#92400e', fontSize: 12, cursor: 'pointer', lineHeight: 1.5 },
-  maintBannerOver: { background: '#fef2f2', borderBottom: '1px solid #fecaca', color: '#b91c1c' },
+  maintBanner:   { display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px 8px 16px', background: 'var(--warn-bg)', borderBottom: '1px solid var(--warn-bg)', color: 'var(--warn)', fontSize: 12, cursor: 'pointer', lineHeight: 1.5 },
+  maintBannerOver: { background: 'var(--danger-bg)', borderBottom: '1px solid var(--danger-bg)', color: 'var(--danger)' },
   maintBannerClose: { background: 'none', border: 'none', color: 'inherit', opacity: 0.6, cursor: 'pointer', fontSize: 13, padding: '0 4px', flexShrink: 0 },
-  mapArea:       { flex: 1, position: 'relative' },
 };

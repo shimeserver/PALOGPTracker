@@ -412,8 +412,8 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
     return (
       <div style={s.gateBox}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-          <span style={{ fontSize: 13, fontWeight: 700, color: '#1f2937' }}>{title}</span>
-          <span style={{ flex: 1, fontSize: 12, color: g ? '#2563eb' : '#9ca3af', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--fg)' }}>{title}</span>
+          <span style={{ flex: 1, fontSize: 12, color: g ? 'var(--accent)' : 'var(--sub)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {g ? g.label ?? '地図で指定した地点' : '未設定'}
           </span>
         </div>
@@ -432,7 +432,7 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
           </button>
         </div>
         {g && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 12, color: '#6b7280' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 12, color: 'var(--sub)' }}>
             判定の半径
             <select
               value={g.radiusM}
@@ -441,7 +441,7 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
             >
               {RADII.map(r => <option key={r} value={r}>{r}m</option>)}
             </select>
-            <span style={{ fontSize: 11, color: '#9ca3af' }}>{which === 'start' ? 'この円を出た時刻から' : 'この円に入った時刻まで'}</span>
+            <span style={{ fontSize: 11, color: 'var(--sub)' }}>{which === 'start' ? 'この円を出た時刻から' : 'この円に入った時刻まで'}</span>
           </div>
         )}
       </div>
@@ -459,20 +459,20 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
         </div>
       )}
       {loadingCount > 0 && (
-        <div style={{ padding: '6px 16px', fontSize: 12, color: '#d97706', borderBottom: '1px solid #f3f4f6' }}>
+        <div style={{ padding: '6px 16px', fontSize: 12, color: '#d97706', borderBottom: '1px solid var(--edge)' }}>
           ⏳ {loadingCount}件のルートの点データを読み込み中（読み込み後に記録が増えることがあります）
         </div>
       )}
 
       {view.kind === 'list' && (
         <>
-          <div style={{ padding: '10px 16px', borderBottom: '1px solid #e8eaed' }}>
+          <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--edge)' }}>
             <button style={s.primaryBtn} onClick={() => openEditor(null)}>＋ 新しい区間</button>
           </div>
           <div style={{ flex: 1, overflowY: 'auto' }}>
             {segments.length === 0 ? (
-              <div style={{ padding: '28px 20px', color: '#6b7280', fontSize: 13, lineHeight: 1.8 }}>
-                <div style={{ fontSize: 15, fontWeight: 700, color: '#1f2937', marginBottom: 6 }}>⏱ 区間タイム</div>
+              <div style={{ padding: '28px 20px', color: 'var(--sub)', fontSize: 13, lineHeight: 1.8 }}>
+                <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--fg)', marginBottom: 6 }}>⏱ 区間タイム</div>
                 「家 → 大黒PA」のようにスタートとゴールを決めると、これまでの全ルートからその区間を走った記録を探して、タイム順に並べます。<br />
                 スタートの円を出てからゴールの円に入るまでの時間で、通った道は問いません。
               </div>
@@ -480,8 +480,8 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
               const sum = summaries[seg.id];
               return (
                 <div key={seg.id} style={s.card} onClick={() => openDetail(seg)}>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: '#1f2937', marginBottom: 3 }}>{seg.name}</div>
-                  <div style={{ fontSize: 12, color: '#6b7280', display: 'flex', gap: 12 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--fg)', marginBottom: 3 }}>{seg.name}</div>
+                  <div style={{ fontSize: 12, color: 'var(--sub)', display: 'flex', gap: 12 }}>
                     <span>🏆 {sum?.best != null ? formatLap(sum.best) : '—'}</span>
                     <span>{sum ? `${sum.count}回` : ''}</span>
                   </div>
@@ -495,16 +495,16 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
       {view.kind === 'edit' && (
         <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
-            <span style={{ flex: 1, fontSize: 15, fontWeight: 700, color: '#1f2937' }}>{view.id ? '区間を編集' : '新しい区間'}</span>
+            <span style={{ flex: 1, fontSize: 15, fontWeight: 700, color: 'var(--fg)' }}>{view.id ? '区間を編集' : '新しい区間'}</span>
             <button style={s.linkBtn} onClick={closeEditor}>キャンセル</button>
           </div>
           {gateEditor('start')}
           {gateEditor('end')}
-          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 12, color: '#374151', marginBottom: 10, cursor: 'pointer', lineHeight: 1.5 }}>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 12, color: 'var(--fg)', marginBottom: 10, cursor: 'pointer', lineHeight: 1.5 }}>
             <input type="checkbox" checked={draft.stopAtEnd} onChange={e => setDraft(d => ({ ...d, stopAtEnd: e.target.checked }))} style={{ marginTop: 2 }} />
             <span>
               ゴールで停車した記録だけ数える
-              <span style={{ display: 'block', color: '#9ca3af', fontSize: 11 }}>SA/PA の横を本線で素通りしただけの記録を除きます（ゴールの円に1分以上いた or そこで記録が終わった時だけ到着）</span>
+              <span style={{ display: 'block', color: 'var(--sub)', fontSize: 11 }}>SA/PA の横を本線で素通りしただけの記録を除きます（ゴールの円に1分以上いた or そこで記録が終わった時だけ到着）</span>
             </span>
           </label>
           <input
@@ -513,9 +513,9 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
             onChange={e => setDraft(d => ({ ...d, name: e.target.value }))}
             style={{ ...s.input, width: '100%', boxSizing: 'border-box', marginBottom: 10 }}
           />
-          {overlapping && <p style={{ color: '#dc2626', fontSize: 12, margin: '0 0 8px' }}>スタートとゴールの円が重なっています。離すか半径を小さくしてください。</p>}
+          {overlapping && <p style={{ color: 'var(--danger)', fontSize: 12, margin: '0 0 8px' }}>スタートとゴールの円が重なっています。離すか半径を小さくしてください。</p>}
           {preview && !overlapping && (
-            <p style={{ color: '#16a34a', fontSize: 12, margin: '0 0 8px' }}>
+            <p style={{ color: 'var(--ok)', fontSize: 12, margin: '0 0 8px' }}>
               {preview.length > 0 ? `これまでに ${preview.length} 回 走っています（ベスト ${formatLap(preview[0].durationMs)}）` : 'この区間を走った記録はまだありません'}
             </p>
           )}
@@ -531,14 +531,14 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
 
       {view.kind === 'detail' && current && (
         <>
-          <div style={{ padding: '10px 16px', borderBottom: '1px solid #e8eaed' }}>
+          <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--edge)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <button style={s.linkBtn} onClick={() => { setView({ kind: 'list' }); setSelectedKey(null); }}>← 一覧</button>
               <span style={{ flex: 1 }} />
               <button style={s.linkBtn} onClick={() => openEditor(current)}>✏️ 編集</button>
-              <button style={{ ...s.linkBtn, color: '#dc2626' }} onClick={() => handleDelete(current)}>🗑</button>
+              <button style={{ ...s.linkBtn, color: 'var(--danger)' }} onClick={() => handleDelete(current)}>🗑</button>
             </div>
-            <div style={{ fontSize: 15, fontWeight: 700, color: '#1f2937', margin: '6px 0 2px' }}>
+            <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--fg)', margin: '6px 0 2px' }}>
               {reverse ? `${current.end.label ?? 'ゴール'} → ${current.start.label ?? 'スタート'}（逆方向）` : current.name}
             </div>
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' }}>
@@ -567,46 +567,46 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
 
           {race && (
             <div style={{ flex: 1, overflowY: 'auto' }}>
-              <div style={{ padding: '10px 16px', borderBottom: '1px solid #f3f4f6', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 20, fontWeight: 800, color: '#1f2937', fontVariantNumeric: 'tabular-nums', minWidth: 70 }}>{formatLap(raceT)}</span>
+              <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--edge)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 20, fontWeight: 800, color: 'var(--fg)', fontVariantNumeric: 'tabular-nums', minWidth: 70 }}>{formatLap(raceT)}</span>
                 <button style={s.smallBtn} onClick={() => { if (raceT >= race.maxMs) setRaceT(0); setRacePlaying(p => !p); }}>{racePlaying ? '⏸ 一時停止' : '▶ 再生'}</button>
                 <button style={s.smallBtn} onClick={() => { setRaceT(0); setRacePlaying(false); }}>⟲ 最初から</button>
                 <select value={raceSpeed} onChange={e => setRaceSpeed(Number(e.target.value))} style={{ ...s.input, padding: '4px 6px' }}>
                   {RACE_SPEEDS.map(v => <option key={v} value={v}>×{v}</option>)}
                 </select>
                 <span style={{ flex: 1 }} />
-                <button style={{ ...s.linkBtn, color: '#6b7280' }} onClick={() => { setRace(null); setRacePlaying(false); setFitNonce(n => n + 1); }}>✕ 終了</button>
+                <button style={{ ...s.linkBtn, color: 'var(--sub)' }} onClick={() => { setRace(null); setRacePlaying(false); setFitNonce(n => n + 1); }}>✕ 終了</button>
               </div>
               <input type="range" min={0} max={race.maxMs} step={1000} value={raceT}
                 onChange={e => { setRaceT(Number(e.target.value)); setRacePlaying(false); }}
                 style={{ width: 'calc(100% - 32px)', margin: '6px 16px 2px' }} />
               {raceStandings.map((st, pos) => (
                 <div key={st.row.key} style={{ ...s.row, cursor: 'default', opacity: st.finished ? 1 : 0.9 }}>
-                  <span style={{ width: 22, fontSize: 12, color: '#9ca3af', textAlign: 'center', flexShrink: 0 }}>{pos + 1}</span>
-                  <span style={{ width: 20, height: 20, borderRadius: 10, background: st.color, color: '#fff', fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '2px solid #fff', boxShadow: '0 0 0 1px #e5e7eb' }}>{st.idx + 1}</span>
+                  <span style={{ width: 22, fontSize: 12, color: 'var(--sub)', textAlign: 'center', flexShrink: 0 }}>{pos + 1}</span>
+                  <span style={{ width: 20, height: 20, borderRadius: 10, background: st.color, color: '#fff', fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '2px solid var(--panel)', boxShadow: '0 0 0 1px #e5e7eb' }}>{st.idx + 1}</span>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#1f2937', fontVariantNumeric: 'tabular-nums' }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--fg)', fontVariantNumeric: 'tabular-nums' }}>
                       {st.finished ? `🏁 ${formatLap(st.row.durationMs)}` : `残り ${st.remainKm.toFixed(1)}km`}
                       {st.idx === 0 && <span style={{ fontSize: 11, color: '#d97706', marginLeft: 6 }}>ベスト</span>}
                     </div>
-                    <div style={{ fontSize: 11, color: '#9ca3af', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: 11, color: 'var(--sub)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {formatWhen(st.row.startTime)}{st.row.carName ? ` ・ ${st.row.carName}` : ''}
                     </div>
                   </div>
                 </div>
               ))}
-              {visibleRows.length > GHOST_MAX && <p style={{ color: '#9ca3af', fontSize: 11, padding: '8px 16px' }}>速い順に{GHOST_MAX}件まで表示しています</p>}
+              {visibleRows.length > GHOST_MAX && <p style={{ color: 'var(--sub)', fontSize: 11, padding: '8px 16px' }}>速い順に{GHOST_MAX}件まで表示しています</p>}
             </div>
           )}
 
           {!race && best && (
             <div style={s.bestBox}>
-              <div style={{ fontSize: 11, color: '#92400e', fontWeight: 600 }}>🏆 ベスト</div>
+              <div style={{ fontSize: 11, color: 'var(--warn)', fontWeight: 600 }}>🏆 ベスト</div>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-                <span style={{ fontSize: 26, fontWeight: 800, color: '#1f2937', fontVariantNumeric: 'tabular-nums' }}>{formatLap(best.durationMs)}</span>
-                <span style={{ fontSize: 12, color: '#6b7280' }}>{best.avgKmh.toFixed(0)}km/h ・ {best.distanceKm.toFixed(1)}km</span>
+                <span style={{ fontSize: 26, fontWeight: 800, color: 'var(--fg)', fontVariantNumeric: 'tabular-nums' }}>{formatLap(best.durationMs)}</span>
+                <span style={{ fontSize: 12, color: 'var(--sub)' }}>{best.avgKmh.toFixed(0)}km/h ・ {best.distanceKm.toFixed(1)}km</span>
               </div>
-              <div style={{ fontSize: 12, color: '#6b7280' }}>
+              <div style={{ fontSize: 12, color: 'var(--sub)' }}>
                 {formatWhen(best.startTime)}{best.carName ? ` ・ ${best.carName}` : ''} ・ 全{visibleRows.length}回
                 {visibleRows.length >= 2 && ` ・ 平均 ${formatLap(visibleRows.reduce((t, r) => t + r.durationMs, 0) / visibleRows.length)}`}
               </div>
@@ -616,23 +616,23 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
           {!race && (
           <div style={{ flex: 1, overflowY: 'auto' }}>
             {visibleRows.length === 0 ? (
-              <p style={{ color: '#9ca3af', fontSize: 13, textAlign: 'center', padding: '24px 16px', lineHeight: 1.7 }}>
+              <p style={{ color: 'var(--sub)', fontSize: 13, textAlign: 'center', padding: '24px 16px', lineHeight: 1.7 }}>
                 この区間を走った記録が見つかりません。<br />円が道から外れている場合は「✏️ 編集」で半径を大きくしてみてください。
               </p>
             ) : visibleRows.map((r, i) => {
               const sel = r.key === selectedKey;
               return (
                 <div key={r.key} style={{ ...s.row, ...(sel ? s.rowSelected : {}) }} onClick={() => selectRow(r)}>
-                  <span style={{ width: 28, fontSize: i < 3 ? 16 : 12, color: '#9ca3af', textAlign: 'center', flexShrink: 0 }}>
+                  <span style={{ width: 28, fontSize: i < 3 ? 16 : 12, color: 'var(--sub)', textAlign: 'center', flexShrink: 0 }}>
                     {i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}
                   </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                      <span style={{ fontSize: 15, fontWeight: 700, color: '#1f2937', fontVariantNumeric: 'tabular-nums' }}>{formatLap(r.durationMs)}</span>
-                      {i > 0 && best && <span style={{ fontSize: 11, color: '#dc2626' }}>+{formatLap(r.durationMs - best.durationMs)}</span>}
-                      <span style={{ fontSize: 11, color: '#6b7280' }}>{r.avgKmh.toFixed(0)}km/h ・ {r.distanceKm.toFixed(1)}km</span>
+                      <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--fg)', fontVariantNumeric: 'tabular-nums' }}>{formatLap(r.durationMs)}</span>
+                      {i > 0 && best && <span style={{ fontSize: 11, color: 'var(--danger)' }}>+{formatLap(r.durationMs - best.durationMs)}</span>}
+                      <span style={{ fontSize: 11, color: 'var(--sub)' }}>{r.avgKmh.toFixed(0)}km/h ・ {r.distanceKm.toFixed(1)}km</span>
                     </div>
-                    <div style={{ fontSize: 11, color: '#9ca3af', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: 11, color: 'var(--sub)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {r.stopMs >= 60000 && <span style={{ color: '#d97706' }}>⏸ 途中{formatStop(r.stopMs)}停車 ・ </span>}
                       {formatWhen(r.startTime)}{r.carName ? ` ・ ${r.carName}` : ''} ・ {r.route.name || '（無名）'}
                     </div>
@@ -648,19 +648,19 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
             })}
 
             {excludedRows.length > 0 && (
-              <div style={{ borderTop: '1px solid #e8eaed' }}>
-                <button onClick={() => setShowExcluded(v => !v)} style={{ ...s.linkBtn, color: '#6b7280', padding: '10px 16px', fontSize: 12 }}>
+              <div style={{ borderTop: '1px solid var(--edge)' }}>
+                <button onClick={() => setShowExcluded(v => !v)} style={{ ...s.linkBtn, color: 'var(--sub)', padding: '10px 16px', fontSize: 12 }}>
                   {showExcluded ? '▾' : '▸'} 除外した記録 {excludedRows.length}件
                 </button>
                 {showExcluded && excludedRows.map(r => (
                   <div key={r.key} style={{ ...s.row, opacity: 0.6 }} onClick={() => selectRow(r)}>
-                    <span style={{ width: 28, textAlign: 'center', color: '#9ca3af', flexShrink: 0 }}>—</span>
+                    <span style={{ width: 28, textAlign: 'center', color: 'var(--sub)', flexShrink: 0 }}>—</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                        <span style={{ fontSize: 14, fontWeight: 700, color: '#6b7280', fontVariantNumeric: 'tabular-nums' }}>{formatLap(r.durationMs)}</span>
+                        <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--sub)', fontVariantNumeric: 'tabular-nums' }}>{formatLap(r.durationMs)}</span>
                         <span style={{ fontSize: 11, color: '#d97706' }}>{r.manual === 'out' ? '手動で除外' : `途中${formatStop(r.stopMs)}停車`}</span>
                       </div>
-                      <div style={{ fontSize: 11, color: '#9ca3af', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <div style={{ fontSize: 11, color: 'var(--sub)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {formatWhen(r.startTime)} ・ {r.route.name || '（無名）'}
                       </div>
                     </div>
@@ -671,7 +671,7 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
             )}
           </div>
           )}
-          <p style={{ color: '#9ca3af', fontSize: 11, padding: '8px 16px', margin: 0, borderTop: '1px solid #f3f4f6', lineHeight: 1.6 }}>
+          <p style={{ color: 'var(--sub)', fontSize: 11, padding: '8px 16px', margin: 0, borderTop: '1px solid var(--edge)', lineHeight: 1.6 }}>
             スタートの円を出てからゴールの円に入るまでの時間（信号待ち等の停車も含む）。通った道は問いません。
             {current.stopAtEnd && ' ゴールで停車した記録だけを数えています。'}
           </p>
@@ -682,15 +682,15 @@ export default function SegmentsPanel({ userId, active, routes, cars, tags, star
 }
 
 const s: Record<string, React.CSSProperties> = {
-  primaryBtn: { width: '100%', padding: '9px 12px', fontSize: 13, fontWeight: 600, background: '#2563eb', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer' },
-  smallBtn: { padding: '5px 10px', fontSize: 12, background: '#f3f4f6', color: '#374151', border: '1.5px solid #e8eaed', borderRadius: 6, cursor: 'pointer', whiteSpace: 'nowrap' },
-  smallBtnActive: { background: '#eff6ff', color: '#2563eb', borderColor: '#2563eb' },
-  linkBtn: { background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', fontSize: 13, padding: '2px 4px' },
-  input: { padding: '6px 9px', fontSize: 13, border: '1.5px solid #e8eaed', borderRadius: 6, outline: 'none', color: '#1f2937', background: '#fff' },
-  gateBox: { border: '1.5px solid #e8eaed', borderRadius: 10, padding: '10px 12px', marginBottom: 10 },
-  card: { padding: '12px 16px', borderBottom: '1px solid #f3f4f6', cursor: 'pointer' },
-  bestBox: { margin: '10px 16px', padding: '10px 14px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10 },
-  row: { display: 'flex', alignItems: 'center', gap: 8, padding: '9px 16px 9px 10px', borderBottom: '1px solid #f3f4f6', cursor: 'pointer' },
-  rowSelected: { background: '#fff7ed', boxShadow: 'inset 3px 0 0 #f97316' },
-  notice: { margin: '10px 16px 0', padding: '10px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, color: '#991b1b', fontSize: 12, lineHeight: 1.6 },
+  primaryBtn: { width: '100%', padding: '9px 12px', fontSize: 13, fontWeight: 600, background: 'var(--accent)', color: 'var(--ink)', border: 'none', borderRadius: 8, cursor: 'pointer' },
+  smallBtn: { padding: '5px 10px', fontSize: 12, background: 'var(--box)', color: 'var(--fg)', border: '1.5px solid var(--edge)', borderRadius: 6, cursor: 'pointer', whiteSpace: 'nowrap' },
+  smallBtnActive: { background: 'var(--tint)', color: 'var(--accent)', borderColor: 'var(--accent)' },
+  linkBtn: { background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: 13, padding: '2px 4px' },
+  input: { padding: '6px 9px', fontSize: 13, border: '1.5px solid var(--edge)', borderRadius: 6, outline: 'none', color: 'var(--fg)', background: 'var(--panel)' },
+  gateBox: { border: '1.5px solid var(--edge)', borderRadius: 10, padding: '10px 12px', marginBottom: 10 },
+  card: { padding: '12px 16px', borderBottom: '1px solid var(--edge)', cursor: 'pointer' },
+  bestBox: { margin: '10px 16px', padding: '10px 14px', background: 'var(--warn-bg)', border: '1px solid var(--warn-bg)', borderRadius: 10 },
+  row: { display: 'flex', alignItems: 'center', gap: 8, padding: '9px 16px 9px 10px', borderBottom: '1px solid var(--edge)', cursor: 'pointer' },
+  rowSelected: { background: 'var(--warn-bg)', boxShadow: 'inset 3px 0 0 #f97316' },
+  notice: { margin: '10px 16px 0', padding: '10px 12px', background: 'var(--danger-bg)', border: '1px solid var(--danger-bg)', borderRadius: 8, color: 'var(--danger)', fontSize: 12, lineHeight: 1.6 },
 };

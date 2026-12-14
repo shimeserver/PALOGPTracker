@@ -100,15 +100,15 @@ export default function SpotAlbum({ landmark, onChange }: Props) {
   };
 
   return (
-    <div style={{ padding: '12px 16px 4px', borderBottom: '1px solid #f3f4f6' }}>
-      <div style={{ fontSize: 12, fontWeight: 700, color: '#6b7280', marginBottom: 8 }}>📷 アルバム（{album.length}枚）</div>
+    <div style={{ padding: '12px 16px 4px', borderBottom: '1px solid var(--edge)' }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--sub)', marginBottom: 8 }}>📷 アルバム（{album.length}枚）</div>
       {days.map(day => (
         <div key={day.key} style={{ marginBottom: 8 }}>
-          <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 4 }}>{day.key}（{day.items.length}枚）</div>
+          <div style={{ fontSize: 11, color: 'var(--sub)', marginBottom: 4 }}>{day.key}（{day.items.length}枚）</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
             {day.items.map(({ photo, index }) => (
               <div key={photo.storagePath || photo.url} style={{ position: 'relative', cursor: 'zoom-in' }} onClick={() => setViewer(index)}>
-                <img src={thumbOf(photo)} loading="lazy" style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', borderRadius: 6, display: 'block', background: '#f3f4f6' }} />
+                <img src={thumbOf(photo)} loading="lazy" style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', borderRadius: 6, display: 'block', background: 'var(--box)' }} />
                 {photo === cover && (
                   <span style={{ position: 'absolute', left: 3, top: 3, background: 'rgba(0,0,0,0.6)', color: '#fcd34d', fontSize: 9, fontWeight: 700, padding: '1px 4px', borderRadius: 4 }}>カバー</span>
                 )}
@@ -118,7 +118,7 @@ export default function SpotAlbum({ landmark, onChange }: Props) {
         </div>
       ))}
       {album.length > PREVIEW && (
-        <button onClick={() => setShowAll(v => !v)} style={{ width: '100%', background: 'none', border: 'none', color: '#2563eb', fontSize: 12, cursor: 'pointer', padding: '4px 0 8px' }}>
+        <button onClick={() => setShowAll(v => !v)} style={{ width: '100%', background: 'none', border: 'none', color: 'var(--accent)', fontSize: 12, cursor: 'pointer', padding: '4px 0 8px' }}>
           {showAll ? '閉じる' : `すべて見る（${album.length}枚）`}
         </button>
       )}

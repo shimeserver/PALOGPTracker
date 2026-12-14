@@ -65,6 +65,7 @@ function environment() {
     }).outputText;
     new Function('require', 'module', 'exports', code)(name => {
       if (mocks[name]) return mocks[name];
+      if (name.endsWith('.json')) return require(path.resolve(path.dirname(file), name));
       if (name.startsWith('.')) return load(path.resolve(path.dirname(file), name + '.ts'));
       throw Error('Unexpected import: ' + name);
     }, module, module.exports);
@@ -86,6 +87,7 @@ function makeLoader(env, extra) {
     }).outputText;
     new Function('require', 'module', 'exports', code)(name => {
       if (extra[name]) return extra[name];
+      if (name.endsWith('.json')) return require(path.resolve(path.dirname(resolved), name));
       if (env.hasMock(name)) return env.mock(name);
       if (name.startsWith('.')) return load(path.relative(path.resolve(__dirname, '../src'), path.resolve(path.dirname(resolved), name + '.ts')));
       return env.mock(name);
@@ -97,6 +99,47 @@ function makeLoader(env, extra) {
 
 const points = count => Array.from({ length: count }, (_, i) => ({ lat: 35 + i * 0.000001, lng: 139, speed: 4, timestamp: 100000 + i * 100 }));
 const route = count => ({ userId: 'user', startTime: 100000, endTime: 100000 + count * 100, points: points(count), name: 'test', mode: 'walk', tags: [], totalDistance: 1, avgSpeed: 4, maxSpeed: 4, createdAt: 100000, source: 'recorded' });
+
+test('progress: only new highway samples and slow first visits count, including repeat trips', () => {
+  const { progressFor, progressIndex } = environment().load('utils/driveProgress.ts');
+  const a = { lat: 35.68, lng: 139.72, timestamp: 1, speed: 90 };
+  const b = { lat: 34.68, lng: 135.50, timestamp: 2, speed: 6 };
+  const past = { ...route(1), mode: 'car', points: [a] };
+  const trip = { ...past, points: [a, b] };
+  const roads = [{ name: 'Test', samples: [[a.lng, a.lat], [b.lng, b.lat]] }];
+  const stops = [a, b].map((p, i) => ({ name: 'PA' + i, pts: [[p.lng, p.lat]] }));
+  const row = r => ({ route: r, ...progressIndex(r) });
+  const progress = progressFor(trip, [row(past)], roads, stops);
+  assert.deepEqual(progress.changes, [{ name: 'Test', before: 50, after: 100 }]);
+  assert.deepEqual(progress.sapa, ['PA1']);
+  assert.deepEqual(progress.first, ['大阪府']);
+  const repeat = progressFor(trip, [row(trip)], roads, stops);
+  assert.deepEqual([repeat.first, repeat.sapa, repeat.changes], [[], [], []]);
+  const walk = progressFor({ ...trip, mode: 'walk' }, [], roads, stops);
+  assert.deepEqual([walk.sapa, walk.changes], [[], []]);
+  const unknown = { ...trip, points: [b, b].map(p => ({ ...p, speed: 0 })) };
+  assert.deepEqual(progressFor(unknown, [], [], stops).sapa, []);
+});
+
+test('progress: a saved car tag or alias is required for mileage and territory', () => {
+  const env = environment();
+  const { territory } = env.load('../../shared/src/exploration.ts');
+  const { milestones } = env.load('utils/driveProgress.ts');
+  const car = { id: 'car', nickname: 'F430', tagId: 'f' };
+  const tags = [{ id: 'f', name: 'F430' }, { id: 'old', name: 'F430' }];
+  const row = (tag, km, pref, mode = 'car') => ({
+    route: { tags: tag ? [tag] : [], totalDistance: km, mode }, prefs: [pref],
+  });
+  const records = [row('old', 9950, '東京都'), row('', 400, '大阪府'), row('f', 36, '山梨県', 'bicycle')];
+  const current = row('f', 51, '神奈川県');
+  const scope = territory([...records, current], car, tags);
+  assert.equal(scope.all.size, 4);
+  assert.deepEqual([...scope.visited], ['東京都', '神奈川県']);
+  assert.deepEqual(new Set(scope.elsewhere), new Set(['大阪府', '山梨県']));
+  assert.deepEqual(milestones({ records, current }, [car], tags), [{ car, target: 10000 }]);
+  assert.deepEqual(milestones({ records: [...records, current], current }, [car], tags), []);
+  assert.deepEqual(milestones({ records, current: row('', 500, '東京都') }, [car], tags), []);
+});
 
 test('result: known roads, GPS gaps and return travel are excluded from new distance', () => {
   const { footprint, discover } = environment().load('utils/driveResult.ts');

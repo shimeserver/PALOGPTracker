@@ -118,18 +118,18 @@ export default function YearReviewSection({ visible, defaultYear, userId, routes
         <select value={year} onChange={e => setYear(Number(e.target.value))} style={s.yearSelect}>
           {yearOptions.map(y => <option key={y} value={y}>{y}年</option>)}
         </select>
-        <span style={{ color: '#1f2937', fontSize: 16, fontWeight: 700 }}>のふりかえり</span>
+        <span style={{ color: 'var(--fg)', fontSize: 16, fontWeight: 700 }}>のふりかえり</span>
       </div>
       <div>
           <div>
             {pointsLoading && <p style={{ color: '#d97706', fontSize: 12, marginBottom: 10 }}>⏳ ルートの点データを読み込み中です。「新しく走った道」は読み込み後に増えることがあります。</p>}
             {yr.length === 0 ? (
-              <div style={{ ...s.card, textAlign: 'center', color: '#9ca3af', padding: 40 }}>{year}年の記録はありません</div>
+              <div style={{ ...s.card, textAlign: 'center', color: 'var(--sub)', padding: 40 }}>{year}年の記録はありません</div>
             ) : (
               <>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 14, marginBottom: 14 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 14, marginBottom: 14 }}>
                   {/* 総距離 */}
-                  <div style={{ ...s.hero, background: 'linear-gradient(135deg, #eff6ff, #ffffff)' }}>
+                  <div style={{ ...s.hero, background: 'linear-gradient(135deg, var(--tint), var(--panel))' }}>
                     <div style={s.heroLabel}>🛣️ 総距離</div>
                     <div style={s.heroValue}>{Math.round(totalKm).toLocaleString()}<span style={s.heroUnit}> km</span></div>
                     <div style={s.heroSub}>
@@ -143,7 +143,7 @@ export default function YearReviewSection({ visible, defaultYear, userId, routes
                   </div>
 
                   {/* 最長移動日 */}
-                  <div style={{ ...s.hero, background: 'linear-gradient(135deg, #fff7ed, #ffffff)' }}>
+                  <div style={{ ...s.hero, background: 'linear-gradient(135deg, var(--warn-bg), var(--panel))' }}>
                     <div style={s.heroLabel}>🏁 最長移動日</div>
                     {day && (
                       <>
@@ -151,7 +151,7 @@ export default function YearReviewSection({ visible, defaultYear, userId, routes
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
                           {day.routes.map(r => (
                             <button key={r.id} onClick={() => onShowRoute(r)} style={s.chipBtn} title="地図で開く">
-                              {r.name || '（無名）'} <span style={{ color: '#9ca3af' }}>{r.totalDistance.toFixed(0)}km</span>
+                              {r.name || '（無名）'} <span style={{ color: 'var(--sub)' }}>{r.totalDistance.toFixed(0)}km</span>
                             </button>
                           ))}
                         </div>
@@ -160,12 +160,12 @@ export default function YearReviewSection({ visible, defaultYear, userId, routes
                   </div>
 
                   {/* ガソリン代 */}
-                  <div style={{ ...s.hero, background: 'linear-gradient(135deg, #f0fdf4, #ffffff)' }}>
+                  <div style={{ ...s.hero, background: 'linear-gradient(135deg, var(--ok-bg), var(--panel))' }}>
                     <div style={s.heroLabel}>⛽ ガソリン代</div>
                     {fuel.estCount > 0 ? (
                       <div style={s.heroValue}>約{formatYen(fuel.est)}<span style={s.heroUnit}> （走った分の目安）</span></div>
                     ) : (
-                      <div style={{ ...s.heroValue, fontSize: 18, color: '#9ca3af' }}>目安を出せるルートがありません</div>
+                      <div style={{ ...s.heroValue, fontSize: 18, color: 'var(--sub)' }}>目安を出せるルートがありません</div>
                     )}
                     {fuel.fills > 0 && (
                       <div style={s.heroSub}>給油記録の合計 {formatYen(fuel.paid)}（{fuel.fills}回・{Math.round(fuel.liters).toLocaleString()}L）</div>
@@ -176,10 +176,10 @@ export default function YearReviewSection({ visible, defaultYear, userId, routes
                   </div>
 
                   {/* 新しく走った道 */}
-                  <div style={{ ...s.hero, background: 'linear-gradient(135deg, #faf5ff, #ffffff)' }}>
+                  <div style={{ ...s.hero, background: 'linear-gradient(135deg, var(--tint), var(--panel))' }}>
                     <div style={s.heroLabel}>✨ 新しく走った道</div>
                     {roads == null ? (
-                      <div style={{ ...s.heroValue, fontSize: 16, color: '#9ca3af' }}>計算中…</div>
+                      <div style={{ ...s.heroValue, fontSize: 16, color: 'var(--sub)' }}>計算中…</div>
                     ) : (
                       <>
                         <div style={s.heroValue}>{Math.round(roads.km).toLocaleString()}<span style={s.heroUnit}> km</span></div>
@@ -200,28 +200,28 @@ export default function YearReviewSection({ visible, defaultYear, userId, routes
                 {/* 新しく行った場所 */}
                 <div style={{ ...s.card, marginBottom: 14 }}>
                   <div style={s.sectionTitle}>📍 新しく行った場所</div>
-                  <div style={{ fontSize: 13, color: '#374151', marginBottom: 10 }}>
+                  <div style={{ fontSize: 13, color: 'var(--fg)', marginBottom: 10 }}>
                     <strong>初めての都道府県</strong>
-                    {newPrefs == null ? <span style={{ color: '#9ca3af' }}> 計算中…</span>
-                      : newPrefs.length === 0 ? <span style={{ color: '#9ca3af' }}> なし</span>
+                    {newPrefs == null ? <span style={{ color: 'var(--sub)' }}> 計算中…</span>
+                      : newPrefs.length === 0 ? <span style={{ color: 'var(--sub)' }}> なし</span>
                       : (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
                           {newPrefs.map(p => (
                             <span key={p.name} style={s.prefChip}>
-                              {p.name} <span style={{ color: '#9ca3af', fontWeight: 400 }}>{new Date(p.first).getMonth() + 1}/{new Date(p.first).getDate()}</span>
+                              {p.name} <span style={{ color: 'var(--sub)', fontWeight: 400 }}>{new Date(p.first).getMonth() + 1}/{new Date(p.first).getDate()}</span>
                             </span>
                           ))}
                         </div>
                       )}
                   </div>
-                  <div style={{ fontSize: 13, color: '#374151' }}>
+                  <div style={{ fontSize: 13, color: 'var(--fg)' }}>
                     <strong>初めて行ったスポット</strong>
-                    <span style={{ color: '#9ca3af' }}> {newSpots.length}か所</span>
+                    <span style={{ color: 'var(--sub)' }}> {newSpots.length}か所</span>
                     {newSpots.length > 0 && (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
                         {newSpots.map(l => (
                           <span key={l.id} style={s.spotChip}>
-                            {l.name} <span style={{ color: '#9ca3af' }}>{new Date(l.firstVisit ?? l.createdAt).getMonth() + 1}/{new Date(l.firstVisit ?? l.createdAt).getDate()}</span>
+                            {l.name} <span style={{ color: 'var(--sub)' }}>{new Date(l.firstVisit ?? l.createdAt).getMonth() + 1}/{new Date(l.firstVisit ?? l.createdAt).getDate()}</span>
                           </span>
                         ))}
                       </div>
@@ -239,9 +239,9 @@ export default function YearReviewSection({ visible, defaultYear, userId, routes
                   <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, height: 140 }}>
                     {months.map((km, i) => (
                       <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%' }}>
-                        <div style={{ fontSize: 10, color: '#6b7280', marginBottom: 3 }}>{km > 0 ? Math.round(km) : ''}</div>
-                        <div title={`${i + 1}月: ${Math.round(km)}km`} style={{ width: '100%', height: `${(km / maxMonth) * 100}%`, minHeight: km > 0 ? 3 : 0, background: '#3b82f6', borderRadius: '4px 4px 0 0' }} />
-                        <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 4 }}>{i + 1}月</div>
+                        <div style={{ fontSize: 10, color: 'var(--sub)', marginBottom: 3 }}>{km > 0 ? Math.round(km) : ''}</div>
+                        <div title={`${i + 1}月: ${Math.round(km)}km`} style={{ width: '100%', height: `${(km / maxMonth) * 100}%`, minHeight: km > 0 ? 3 : 0, background: 'var(--accent)', borderRadius: '4px 4px 0 0' }} />
+                        <div style={{ fontSize: 11, color: 'var(--sub)', marginTop: 4 }}>{i + 1}月</div>
                       </div>
                     ))}
                   </div>
@@ -255,15 +255,15 @@ export default function YearReviewSection({ visible, defaultYear, userId, routes
 }
 
 const s: Record<string, React.CSSProperties> = {
-  yearSelect: { fontSize: 16, fontWeight: 700, color: '#1f2937', border: '1.5px solid #e8eaed', borderRadius: 8, padding: '4px 8px', background: '#fff' },
-  card: { background: '#fff', borderRadius: 12, padding: '16px 18px', border: '1px solid #e8eaed' },
-  hero: { borderRadius: 14, padding: '18px 20px', border: '1px solid #e8eaed', minHeight: 120 },
-  heroLabel: { fontSize: 13, fontWeight: 700, color: '#6b7280', marginBottom: 6 },
-  heroValue: { fontSize: 32, fontWeight: 800, color: '#1f2937', lineHeight: 1.2 },
-  heroUnit: { fontSize: 14, fontWeight: 600, color: '#6b7280' },
-  heroSub: { fontSize: 12, color: '#6b7280', marginTop: 6, lineHeight: 1.5 },
-  chipBtn: { fontSize: 12, padding: '4px 10px', border: '1.5px solid #e8eaed', borderRadius: 14, background: '#fff', color: '#374151', cursor: 'pointer' },
-  prefChip: { fontSize: 12, fontWeight: 600, padding: '3px 10px', borderRadius: 12, background: '#eef2ff', color: '#4338ca' },
-  spotChip: { fontSize: 12, padding: '3px 10px', borderRadius: 12, background: '#f3f4f6', color: '#374151' },
-  sectionTitle: { color: '#9ca3af', fontSize: 11, letterSpacing: 1, fontWeight: 700, marginBottom: 10 },
+  yearSelect: { fontSize: 16, fontWeight: 700, color: 'var(--fg)', border: '1.5px solid var(--edge)', borderRadius: 8, padding: '4px 8px', background: 'var(--panel)' },
+  card: { background: 'var(--panel)', borderRadius: 12, padding: '16px 18px', border: '1px solid var(--edge)' },
+  hero: { borderRadius: 14, padding: '18px 20px', border: '1px solid var(--edge)', minHeight: 120 },
+  heroLabel: { fontSize: 13, fontWeight: 700, color: 'var(--sub)', marginBottom: 6 },
+  heroValue: { fontSize: 32, fontWeight: 800, color: 'var(--fg)', lineHeight: 1.2 },
+  heroUnit: { fontSize: 14, fontWeight: 600, color: 'var(--sub)' },
+  heroSub: { fontSize: 12, color: 'var(--sub)', marginTop: 6, lineHeight: 1.5 },
+  chipBtn: { fontSize: 12, padding: '4px 10px', border: '1.5px solid var(--edge)', borderRadius: 14, background: 'var(--panel)', color: 'var(--fg)', cursor: 'pointer' },
+  prefChip: { fontSize: 12, fontWeight: 600, padding: '3px 10px', borderRadius: 12, background: 'var(--tint)', color: 'var(--accent)' },
+  spotChip: { fontSize: 12, padding: '3px 10px', borderRadius: 12, background: 'var(--box)', color: 'var(--fg)' },
+  sectionTitle: { color: 'var(--sub)', fontSize: 11, letterSpacing: 1, fontWeight: 700, marginBottom: 10 },
 };

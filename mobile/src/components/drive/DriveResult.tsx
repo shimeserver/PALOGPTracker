@@ -1,3 +1,4 @@
+import { DriveAchievements } from './DriveAchievements';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -92,17 +93,18 @@ export function DriveResult({ data, onClose, onDetails, replay }: Props) {
           {history.status === 'loading' && <Text style={caption}>
             過去のルートと照合中{history.total ? '　' + history.done + ' / ' + history.total : '…'}
           </Text>}
-          {history.status === 'pending' && <Text style={caption}>送信待ちの記録があるため、初走行の判定は保留中です。</Text>}
+          {history.status === 'pending' && <Text style={caption}>送信待ちの記録があるため、初走行と実績の判定は保留中です。</Text>}
           {(history.status === 'confirm' || history.status === 'failed') && <>
             <Text style={caption}>{history.status === 'confirm'
               ? '過去' + history.total + '件の走行データを読み込みます。通信量が多くなるためWi-Fiをおすすめします。'
-              : '履歴を取得できないため、新しい道の距離は未集計です。'}</Text>
+              : '履歴を取得できないため、新しい道の距離と実績は未集計です。'}</Text>
             <TouchableOpacity style={s.retry} onPress={() =>
               history.status === 'confirm' ? setConfirmed(true) : setAttempt(n => n + 1)}>
               <Text style={[s.label, { color: accent }]}>{history.status === 'confirm' ? '履歴を読み込んで集計' : '再試行'}</Text>
             </TouchableOpacity>
           </>}
         </View>
+        {history.status === 'ready' && <DriveAchievements userId={route.userId} progress={history.progress} theme={theme} />}
         <View style={rule}>
           <View style={s.row}>
             <Ionicons name="location-outline" size={18} color={sub} />

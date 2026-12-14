@@ -1,88 +1,63 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { Route } from '../firebase/data';
-import { PREFS, BBOXES, cachedPrefsByRoute } from '../utils/prefectures';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Car, Route, TagDef } from '../firebase/data';
+import { cachedPrefsByRoute } from '../utils/prefectures';
+import { prefecturePaths, territory } from '../../../shared/src/exploration';
 
 interface Props {
   open: boolean;
   onClose: () => void;
   routes: Route[];
+  cars: Car[];
+  tags: TagDef[];
 }
 
-export default function PrefectureMapPanel({ open, onClose, routes }: Props) {
-  const [visited, setVisited] = useState<Set<string>>(new Set());
-  const [computing, setComputing] = useState(false);
-  const [hoverPref, setHoverPref] = useState<string | null>(null);
-
+export default function PrefectureMapPanel({ open, onClose, routes, cars, tags }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [id, select] = useState('');
+  const [hover, setHover] = useState('');
   useEffect(() => {
-    if (!open) return;
-    setComputing(true);
-    // 重い計算を1フレーム逃してから実行（モーダル表示を先に）
-    const t = setTimeout(() => {
-      const all = new Set<string>();
-      cachedPrefsByRoute(routes).forEach(prefs => prefs.forEach(p => all.add(p)));
-      setVisited(all);
-      setComputing(false);
-    }, 50);
-    return () => clearTimeout(t);
+    const el = dialog.current!;
+    if (open) el.showModal();
+    return () => el.close();
+  }, [open]);
+
+  const vehicles = cars.filter(c => c.tagId && c.vehicleType !== 'bicycle');
+  const vehicle = vehicles.find(c => c.id === id);
+  const { paths, viewBox } = useMemo(prefecturePaths, []);
+  const records = useMemo(() => {
+    if (!open) return [];
+    const byRoute = cachedPrefsByRoute(routes);
+    return routes.map(route => ({ route, prefs: byRoute.get(route.id!) ?? [] }));
   }, [open, routes]);
-
-  // 日本全体のSVGパス（正距円筒: lngはcos(38°)≈0.79で縮尺）
-  const { paths, viewBox } = useMemo(() => {
-    const KX = 0.79;
-    let minX = 999, maxX = -999, minY = 999, maxY = -999;
-    for (const bb of BBOXES) {
-      minX = Math.min(minX, bb.minX * KX); maxX = Math.max(maxX, bb.maxX * KX);
-      minY = Math.min(minY, -bb.maxY); maxY = Math.max(maxY, -bb.minY);
-    }
-    const paths = PREFS.map(pref => ({
-      name: pref.n,
-      d: pref.p.map(poly =>
-        poly.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${(x * KX).toFixed(2)},${(-y).toFixed(2)}`).join('') + 'Z'
-      ).join(''),
-    }));
-    const pad = 0.3;
-    return { paths, viewBox: `${(minX - pad).toFixed(2)} ${(minY - pad).toFixed(2)} ${(maxX - minX + pad * 2).toFixed(2)} ${(maxY - minY + pad * 2).toFixed(2)}` };
-  }, []);
-
-  if (!open) return null;
-
-  return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 4000, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
-      <div style={{ background: '#fff', borderRadius: 14, padding: '20px 24px', width: 'min(720px, 94vw)', maxHeight: '88vh', overflowY: 'auto', boxShadow: '0 8px 32px rgba(0,0,0,0.25)' }} onClick={e => e.stopPropagation()}>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 8 }}>
-          <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#1f2937' }}>🗾 都道府県制覇</h3>
-          <span style={{ fontSize: 22, fontWeight: 800, color: '#2563eb' }}>{visited.size}<span style={{ fontSize: 13, color: '#6b7280', fontWeight: 600 }}> / 47</span></span>
-          {hoverPref && <span style={{ fontSize: 13, color: visited.has(hoverPref) ? '#2563eb' : '#9ca3af', fontWeight: 600 }}>{hoverPref}{visited.has(hoverPref) ? ' ✓' : ''}</span>}
-          <button onClick={onClose} style={{ marginLeft: 'auto', background: 'none', border: 'none', fontSize: 18, color: '#9ca3af', cursor: 'pointer' }}>✕</button>
-        </div>
-        {computing ? (
-          <p style={{ color: '#9ca3af', textAlign: 'center', padding: '60px 0' }}>ルートを解析中...</p>
-        ) : (
-          <>
-            <svg viewBox={viewBox} style={{ width: '100%', height: 'auto', display: 'block' }}>
-              {paths.map(p => (
-                <path
-                  key={p.name} d={p.d}
-                  fill={visited.has(p.name) ? '#2563eb' : '#eef0f2'}
-                  fillOpacity={visited.has(p.name) ? (hoverPref === p.name ? 1 : 0.82) : (hoverPref === p.name ? 0.7 : 1)}
-                  stroke="#fff" strokeWidth={0.02}
-                  onMouseEnter={() => setHoverPref(p.name)}
-                  onMouseLeave={() => setHoverPref(null)}
-                  style={{ cursor: 'default' }}
-                />
-              ))}
-            </svg>
-            <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {PREFS.filter(p => visited.has(p.n)).map(p => (
-                <span key={p.n} style={{ fontSize: 11, background: '#eff6ff', color: '#2563eb', borderRadius: 10, padding: '2px 8px', fontWeight: 600 }}>{p.n}</span>
-              ))}
-            </div>
-            <p style={{ fontSize: 11, color: '#9ca3af', marginTop: 10, marginBottom: 0 }}>
-              記録済みルートのGPS点から自動判定（境界は簡略化のため県境付近は誤差あり）
-            </p>
-          </>
-        )}
+  const { visited, elsewhere } = useMemo(() => territory(records, vehicle, tags), [records, vehicle, tags]);
+  const incomplete = routes.some(r => (r.pointCount ?? 0) > (r.points?.length ?? 0));
+  const status = (name: string) => visited.has(name) ? '訪問済み' : elsewhere.includes(name) ? 'この車では未訪問' : '未訪問';
+  return <dialog className="territory" ref={dialog} onCancel={onClose}
+    onClick={e => { if (e.target === dialog.current) onClose(); }} aria-label="都道府県制覇">
+    <section>
+      <header>
+        <div><div className="eyebrow">EXPLORATION</div><h2>都道府県制覇</h2></div>
+        <button aria-label="閉じる" onClick={onClose}>×</button>
+      </header>
+      <div className="choices">
+        {[{ id: '', nickname: '全体' }, ...vehicles].map(c =>
+          <button key={c.id} aria-pressed={c.id === (vehicle?.id ?? '')} onClick={() => select(c.id)}>{c.nickname}</button>)}
       </div>
-    </div>
-  );
+      <div className="atlas">
+        <div className="atlas-count"><strong>{visited.size}</strong> / 47
+          {hover && <div>{hover}　{status(hover)}</div>}
+        </div>
+        <svg viewBox={viewBox} aria-label="都道府県ごとの訪問状況" onMouseLeave={() => setHover('')}>
+          {paths.map(({ name, d }) => <path key={name} d={d}
+            fill={visited.has(name) ? 'var(--accent)' : elsewhere.includes(name) ? 'var(--sub)' : 'var(--edge)'}
+            stroke="var(--panel)" strokeWidth={0.02}
+            onMouseEnter={() => setHover(name)} onClick={() => setHover(name)} />)}
+        </svg>
+      </div>
+      <div className="visited">訪問済み　{[...visited].join('・') || 'なし'}</div>
+      {!!elsewhere.length && <p>この車では未訪問　{elsewhere.join('・')}</p>}
+      {incomplete && <p role="status">GPS点を読み込めたルートのみ集計しています。</p>}
+      <small>全期間の記録が対象です。全体はすべての移動、愛車別は車タグのついたドライブで判定します。県境付近は誤差があります。</small>
+    </section>
+  </dialog>;
 }

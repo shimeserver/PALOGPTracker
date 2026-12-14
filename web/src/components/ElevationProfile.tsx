@@ -87,10 +87,10 @@ export default function ElevationProfile({ points, onHoverPoint }: Props) {
   }, [series]);
 
   return (
-    <div style={{ background: '#fff', borderRadius: 10, border: '1px solid #e8eaed', padding: '10px 12px 6px' }}>
+    <div style={{ background: 'var(--panel)', borderRadius: 10, border: '1px solid var(--edge)', padding: '10px 12px 6px' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 4 }}>
-        <span style={{ fontSize: 13, fontWeight: 700, color: '#1f2937' }}>⛰ 標高プロファイル</span>
-        <span style={{ fontSize: 11, color: '#6b7280' }}>
+        <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--fg)' }}>⛰ 標高プロファイル</span>
+        <span style={{ fontSize: 11, color: 'var(--sub)' }}>
           最高 {Math.round(altMax)}m ・ 最低 {Math.round(altMin)}m ・ 獲得標高 +{gain}m
         </span>
       </div>
