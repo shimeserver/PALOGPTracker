@@ -1,5 +1,5 @@
 import {
-  collection, getDocs, doc, getDoc, setDoc,
+  collection, getDocs, getDocsFromServer, doc, getDoc, getDocFromServer, setDoc,
   query, where, Timestamp, deleteDoc, orderBy, writeBatch
 } from 'firebase/firestore';
 import { db, auth } from './config';
@@ -27,8 +27,9 @@ async function writePointChunks(routeId: string, points: TrackPoint[]): Promise<
   }
 }
 
-async function loadPointChunks(routeId: string): Promise<TrackPoint[]> {
-  const snap = await getDocs(query(collection(db, 'routes', routeId, 'pts'), orderBy('i')));
+async function loadPointChunks(routeId: string, serverOnly: boolean): Promise<TrackPoint[]> {
+  const chunks = query(collection(db, 'routes', routeId, 'pts'), orderBy('i'));
+  const snap = serverOnly ? await getDocsFromServer(chunks) : await getDocs(chunks);
   return snap.docs.flatMap(d => (d.data().points ?? []) as TrackPoint[]);
 }
 
@@ -176,13 +177,14 @@ export async function getUserRoutes(userId: string): Promise<Route[]> {
 }
 
 // ルート1件取得（旧形式=本体内蔵 / 軽量形式=ptsチャンク の両対応）
-export async function getRoute(routeId: string): Promise<Route | null> {
-  const snap = await getDoc(doc(db, 'routes', routeId));
+export async function getRoute(routeId: string, { serverOnly = false } = {}): Promise<Route | null> {
+  const ref = doc(db, 'routes', routeId);
+  const snap = serverOnly ? await getDocFromServer(ref) : await getDoc(ref);
   if (!snap.exists()) return null;
   const data = snap.data();
   const points = Array.isArray(data.points) && data.points.length > 0
     ? data.points
-    : await loadPointChunks(routeId);
+    : await loadPointChunks(routeId, serverOnly);
   return {
     id: snap.id,
     ...data,

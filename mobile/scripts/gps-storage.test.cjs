@@ -167,6 +167,48 @@ test('result: current and future routes are excluded, earlier footprints are reu
   assert.ok(first.discoveries.km > 1);
 });
 
+test('result: stale open detail cannot seed a newer same-size Web edit into history', async () => {
+  const env = environment(), files = new Map();
+  const open = { ...route(3), id: 'edited', points: [
+    { lat: 35, lng: 139, timestamp: 100000 }, { lat: 35, lng: 139, timestamp: 300000 },
+    { lat: 35.01, lng: 139, timestamp: 400000 },
+  ] };
+  const edited = { ...open, points: open.points.map(p => ({ ...p, lng: 140 })) };
+  const later = { ...edited, id: 'later', startTime: 500000 };
+  const meta = { userId: open.userId, id: open.id, startTime: open.startTime, pointCount: 3, updateTime: 'v1' };
+  let reads = 0;
+  const { compareHistory } = loadWithExtraMocks(env, 'utils/driveHistory.ts', {
+    'expo-file-system/legacy': {
+      cacheDirectory: 'file:///cache/', readAsStringAsync: async file => files.get(file),
+      writeAsStringAsync: async (file, content) => files.set(file, content),
+    },
+    '../firebase/routes': {
+      getUserRoutesMetadata: async () => [meta],
+      getRoute: async (id, options) => {
+        reads++;
+        assert.equal(id, open.id);
+        assert.equal(options.serverOnly, true);
+        return meta.updateTime === 'v1' ? open : edited;
+      },
+    },
+  });
+  const run = async trip => {
+    let last;
+    await compareHistory(trip, false, () => true, v => last = v);
+    assert.equal(last.status, 'ready');
+    return last.discoveries;
+  };
+  assert.ok((await run(later)).km > 1);
+  meta.updateTime = 'v2';
+  await run(open);
+  const result = await run(later);
+  assert.equal(result.km, 0);
+  assert.deepEqual(result.previousStops, [[35, 140]]);
+  await run(open);
+  assert.equal((await run(later)).km, 0);
+  assert.equal(reads, 2);
+});
+
 test('result: offline or earlier queued recordings never cause false first drives', async () => {
   const env = environment();
   const queue = env.load('utils/uploadQueue.ts');

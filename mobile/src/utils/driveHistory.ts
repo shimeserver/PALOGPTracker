@@ -37,8 +37,9 @@ export async function compareHistory(
       return;
     }
     if (!active()) return;
+    // v1 は表示中の古い点列を新しい更新日時で保存している可能性がある。
     const file = FileSystem.cacheDirectory
-      ? FileSystem.cacheDirectory + 'drive-history-v1-' + escapeName(trip.userId) + '.json' : null;
+      ? FileSystem.cacheDirectory + 'drive-history-v2-' + escapeName(trip.userId) + '.json' : null;
     const [metadata, cached] = await Promise.all([getUserRoutesMetadata(trip.userId), readCache(file)]);
     if (!active()) return;
     const prior: Entry[] = [];
@@ -50,17 +51,13 @@ export async function compareHistory(
     for (const meta of metadata) {
       if (!meta.id || meta.userId !== trip.userId || !Number.isFinite(meta.startTime)) throw Error('Incomplete metadata');
       const entry = cached.get(meta.id);
-      if (meta.id === trip.id) {
-        if (valid(entry, meta)) next.set(meta.id, entry);
-        else if (meta.updateTime && meta.pointCount === trip.points.length) {
-          next.set(meta.id, { revision: meta.updateTime, ...footprint(trip.points) });
-        }
-        continue;
-      }
-      if (valid(entry, meta)) {
-        next.set(meta.id, entry);
-        if (meta.startTime < trip.startTime) prior.push(entry);
-      } else if (meta.startTime < trip.startTime) missing.push(meta);
+      // 表示中の点列には取得時の更新日時がない。点数が同じでも索引には使わず、
+      // 後日、過去ルートとして必要になった時点でサーバーから取得する。
+      if (valid(entry, meta)) next.set(meta.id, entry);
+      if (meta.id === trip.id || meta.startTime >= trip.startTime) continue;
+      const verified = next.get(meta.id);
+      if (verified) prior.push(verified);
+      else missing.push(meta);
     }
     // 長時間のRaceBox記録がある場合、初回の大量通信は明示操作にする。
     if (!confirmed && (missing.length > 10 || missing.reduce((n, m) => n + (m.pointCount ?? 25001), 0) > 25000)) {
@@ -73,7 +70,7 @@ export async function compareHistory(
       publish({ status: 'loading', done: i, total: missing.length });
       const meta = missing[i];
       // 旧形式・分割形式とも1件ずつ読み、履歴全件の点列をメモリに載せない。
-      const route = await getRoute(meta.id!);
+      const route = await getRoute(meta.id!, { serverOnly: true });
       if (!active()) return;
       if (!route || route.userId !== trip.userId || route.startTime !== meta.startTime ||
           route.points.length < 2 || (meta.pointCount != null && meta.pointCount !== route.points.length)) {
