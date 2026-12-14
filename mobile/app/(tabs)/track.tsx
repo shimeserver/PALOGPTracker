@@ -1,14 +1,14 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useUiStore } from '../../src/store/uiStore';
-import { mapPreview } from '../../src/utils/mapPreview';
-import { View, Text, TouchableOpacity, StyleSheet, Alert, TextInput, Modal } from 'react-native';
-import WebView from 'react-native-webview';
+import { Dashboard } from '../../src/components/drive/Dashboard';
+import { useDriveStore } from '../../src/store/driveStore';
+import { driveTheme } from '../../src/utils/driveDisplay';
+import { View, Text, TouchableOpacity, StyleSheet, Alert, TextInput, Modal, ScrollView } from 'react-native';
 import { router } from 'expo-router';
 import HelpModal from '../../src/components/HelpModal';
 import { useTrackingStore, loadRecovery, clearRecovery, RecoveryData } from '../../src/store/trackingStore';
 import { useAuthStore } from '../../src/store/authStore';
 import { useCarStore } from '../../src/store/carStore';
-import { useExternalGpsStore, isExternalGpsLive } from '../../src/store/externalGpsStore';
 import { saveRoute } from '../../src/firebase/routes';
 import { flushPendingRoutes, getPendingRouteCount, enqueuePendingRoute, isLegacyQueueUnreadable } from '../../src/utils/uploadQueue';
 import { bridgeGaps } from '../../src/utils/gapBridge';
@@ -19,95 +19,16 @@ import { checkSegmentsForRoute } from '../../src/firebase/segments';
 import { formatSegmentResult } from '../../src/utils/segmentResults';
 
 const TRACK_HELP = [
-  { q: '記録を開始するには？', a: '「▶ 記録開始」ボタンをタップしてください。GPS取得が始まり、移動に合わせてポイントが記録されます。' },
+  { q: '記録を開始するには？', a: '「記録開始」ボタンをタップしてください。GPS取得が始まり、移動に合わせてポイントが記録されます。' },
   { q: '電源が落ちた/アプリが落ちたら？', a: '記録は自動でバックアップされています。再起動後に出るバナーから「▶ 続きから記録」でそのまま継続、「保存」でそこまでを保存できます。中断区間は保存時に道なりに補間されます。' },
   { q: '記録中に画面を閉じても大丈夫？', a: 'はい。バックグラウンドでも記録が続きます。ロック画面にしてもOKです。' },
-  { q: '🚗 / 🚶 のモード切り替えは？', a: '記録開始前に右上のアイコンで「車」か「徒歩（散歩・公共交通含む）」を選べます。記録中は変更できません。' },
+  { q: '移動手段を変えるには？', a: '記録開始前に車名や移動手段をタップして、車・徒歩・自転車から選べます。記録中は変更できません。' },
   { q: '保存時のルート名は？', a: '停止後にルート名を入力できます。空欄のまま保存すると日付が自動で入ります。' },
-  { q: '外部GPS（RaceBox）を使うには？', a: '設定タブの「外部GPSレシーバー」から RaceBox を検索して接続してください。接続中は記録に外部GPSが使われ、途切れると自動でスマホのGPSに戻ります。現在どちらを使っているかは「ポイント記録済み」の下に表示されます。' },
-  { q: '下のミニマップは？', a: '記録中の軌跡を約1秒ごとに更新します。表示用の軌跡は軽量化していますが、保存データは設定した頻度のまま残します。' },
+  { q: '外部GPS（RaceBox）を使うには？', a: '設定タブの「外部GPSレシーバー」から RaceBox を検索して接続してください。接続中は記録に外部GPSが使われ、途切れると自動でスマホのGPSに戻ります。現在どちらを使っているかは上部に表示されます。' },
+  { q: '横置きや配色を変えるには？', a: '横向きで計器と地図が左右に並び、⇄で入れ替えられます。≡でタブを表示できます。太陽・月でDayとNightを切り替え、パレットでそれぞれの差し色を選べます。' },
+  { q: '地図を大きく見るには？', a: '地図右上の拡大ボタンを押してください。地図を動かした後は位置ボタンで全体に戻せます。' },
+  { q: 'ミニマップは？', a: '記録中の軌跡を約1秒ごとに更新します。表示用の軌跡は軽量化していますが、保存データは設定した頻度のまま残します。' },
 ];
-
-const MINI_MAP_HTML = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8"/>
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
-  <link rel="stylesheet" href="file:///android_asset/leaflet.min.css"/>
-  <script src="file:///android_asset/leaflet.min.js"></script>
-  <style>
-    body,html,#map{margin:0;padding:0;width:100%;height:100%;overflow:hidden}
-    .leaflet-control-attribution{display:none}
-    .leaflet-control-zoom{margin:6px!important}
-    .loc-dot{width:14px;height:14px;background:#ef4444;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 3px rgba(239,68,68,0.3)}
-    .route-start{background:#22c55e;color:#fff;font-size:9px;font-weight:700;padding:2px 6px;border-radius:10px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.3);white-space:nowrap}
-  </style>
-</head>
-<body>
-<div id="map"></div>
-<script>
-var map = L.map('map',{zoomControl:true,attributionControl:false}).setView([35.681236,139.767125],14);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);
-var routeLine=null,locMarker=null,startMarker=null;
-function makeLocIcon(){return L.divIcon({html:'<div class="loc-dot"></div>',iconSize:[14,14],iconAnchor:[7,7],className:''});}
-window.updateRoute=function(coords){
-  if(routeLine){map.removeLayer(routeLine);routeLine=null;}
-  if(startMarker){map.removeLayer(startMarker);startMarker=null;}
-  if(locMarker){map.removeLayer(locMarker);locMarker=null;}
-  if(!coords||coords.length<1)return;
-  if(coords.length>=2){
-    routeLine=L.polyline(coords,{color:'#2563eb',weight:4,opacity:0.9}).addTo(map);
-    var sIcon=L.divIcon({html:'<div class="route-start">START</div>',className:'',iconAnchor:[20,10]});
-    startMarker=L.marker(coords[0],{icon:sIcon}).addTo(map);
-    map.fitBounds(routeLine.getBounds(),{padding:[20,20]});
-  }
-  var last=coords[coords.length-1];
-  locMarker=L.marker(last,{icon:makeLocIcon(),zIndexOffset:1000}).addTo(map);
-  if(coords.length<2){map.setView(last,15);}
-};
-window.addEventListener('message',function(e){try{var m=JSON.parse(e.data);if(m.type==='updateRoute')window.updateRoute(m.coords);}catch(err){console.error('Message parse error:',err);}});
-document.addEventListener('message',function(e){try{var m=JSON.parse(e.data);if(m.type==='updateRoute')window.updateRoute(m.coords);}catch(err){console.error('Message parse error:',err);}});
-</script>
-</body>
-</html>`;
-
-// 現在どちらのGPSで記録しているかの表示（外部GPS登録時のみ）。
-// 記録中に見つからない／切れたままのときはタップで探し直せる
-function GpsSourceBadge() {
-  const s = useExternalGpsStore();
-  const isTracking = useTrackingStore(t => t.isTracking);
-  if (!s.deviceId || !s.enabled) return null;
-  const live = isExternalGpsLive(s);
-  const fix = s.lastFix;
-  const canRetry = isTracking && (s.status === 'off' || s.status === 'error' || s.status === 'notFound');
-  const text = live && fix
-    ? `📡 ${s.deviceName ?? 'RaceBox'} · ${fix.satellites}衛星 · ±${fix.hAcc.toFixed(1)}m · ${s.measuredHz}Hz`
-    : s.status === 'connected'
-      ? '📱 スマホGPS（RaceBox 測位待ち）'
-      : s.status === 'connecting' || s.status === 'reconnecting'
-        ? '📱 スマホGPS（RaceBox 検索・接続中…）'
-        : !isTracking
-          ? `📡 ${s.deviceName ?? 'RaceBox'}：記録開始時に自動で接続します`
-          : s.status === 'notFound'
-            ? '📱 スマホGPS（RaceBox 見つかりません）'
-            : '📱 スマホGPS（RaceBox 未接続）';
-  if (canRetry) {
-    return (
-      <TouchableOpacity onPress={() => { void s.connect(); }}>
-        <Text style={styles.gpsSource} numberOfLines={1}>{text}  <Text style={styles.gpsRetry}>再検索</Text></Text>
-      </TouchableOpacity>
-    );
-  }
-  return <Text style={[styles.gpsSource, live && styles.gpsSourceLive]} numberOfLines={1}>{text}</Text>;
-}
-
-function formatDuration(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
-}
 
 function haversine(p1: { lat: number; lng: number }, p2: { lat: number; lng: number }): number {
   const R = 6371;
@@ -118,18 +39,13 @@ function haversine(p1: { lat: number; lng: number }, p2: { lat: number; lng: num
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-const MODE_CONFIG = {
-  car:     { label: '車',     icon: '🚗' },
-  walk:    { label: '徒歩',   icon: '🚶' },
-  bicycle: { label: '自転車', icon: '🚲' },
-} as const;
-
 export default function TrackScreen() {
-  const { isTracking, isPaused, currentPoints, currentSpeed, currentDistance, storageError, isSaving, startTime, startTracking, stopTracking, pauseTracking, resumeTracking, trackingMode, setTrackingMode, resumeFromRecovery } = useTrackingStore();
+  const { isTracking, storageError, isSaving, startTracking, stopTracking, trackingMode, resumeFromRecovery } = useTrackingStore();
+  const theme = driveTheme(useDriveStore(s => s.prefs));
   const { user } = useAuthStore();
   const activeCar = useCarStore(s => s.activeCar);
   const maintenanceDue = useCarStore(s => s.maintenanceDue);
-  const [elapsed, setElapsed] = useState(0);
+  const [starting, setStarting] = useState(false);
   const [showNameModal, setShowNameModal] = useState(false);
   const [routeName, setRouteName] = useState('');
   const [recovery, setRecovery] = useState<RecoveryData | null>(null);
@@ -137,16 +53,8 @@ export default function TrackScreen() {
   const [recoveryUnreadable, setRecoveryUnreadable] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [flushing, setFlushing] = useState(false);
-  const miniMapRef = useRef<WebView>(null);
-  const miniMapReady = useRef(false);
   const { helpTarget, setHelpTarget } = useUiStore();
   const showHelp = helpTarget === 'track';
-
-  useEffect(() => {
-    if (!isTracking || !startTime) return;
-    const timer = setInterval(() => setElapsed(Date.now() - startTime), 1000);
-    return () => clearInterval(timer);
-  }, [isTracking, startTime]);
 
   const checkRecovery = () => loadRecovery().then(data => {
     setRecoveryUnreadable(false);
@@ -194,26 +102,6 @@ export default function TrackScreen() {
     } finally { setFlushing(false); }
   };
 
-  const handleMiniMapLoad = () => {
-    miniMapReady.current = true;
-    if (currentPoints.length >= 1) {
-      const coords = mapPreview(currentPoints);
-      miniMapRef.current?.injectJavaScript(
-        `window.updateRoute(${JSON.stringify(coords)});true;`
-      );
-    }
-  };
-
-  useEffect(() => {
-    if (!miniMapReady.current) return;
-    const coords = mapPreview(currentPoints);
-    miniMapRef.current?.injectJavaScript(
-      `window.updateRoute(${JSON.stringify(coords)});true;`
-    );
-  }, [currentPoints.length]);
-
-  const totalDist = currentDistance;
-
   const handleSaveRecovery = async () => {
     if (!user || !recovery) return;
     try {
@@ -252,14 +140,14 @@ export default function TrackScreen() {
   // 電源断バックアップから「続きとして」記録を再開する。
   // 中断していた区間のギャップは保存時の自動補間（bridgeGaps）が道なりに埋める
   const handleResumeRecovery = async () => {
-    if (!recovery) return;
+    if (!recovery || starting) return;
+    setStarting(true);
     try {
       await resumeFromRecovery(recovery);
       setRecovery(null);
-      router.replace('/(tabs)/map');
     } catch (e) {
       Alert.alert('エラー', e instanceof Error ? e.message : String(e));
-    }
+    } finally { setStarting(false); }
   };
 
   // 読み込めないバックアップの破棄（救出もできなかった場合の最終手段）
@@ -288,12 +176,13 @@ export default function TrackScreen() {
   };
 
   const handleStart = async () => {
+    if (starting) return;
+    setStarting(true);
     try {
       await startTracking();
-      router.replace('/(tabs)/map');
     } catch (error) {
       Alert.alert('エラー', error instanceof Error ? error.message : String(error));
-    }
+    } finally { setStarting(false); }
   };
 
   const handleSave = async () => {
@@ -340,11 +229,12 @@ export default function TrackScreen() {
       Alert.alert('保存エラー', error instanceof Error ? error.message : String(error));
     }
     setRouteName('');
-    setElapsed(0);
   };
 
-  return (
-    <View style={styles.container}>
+  const hasNotice = !!(storageError || pendingCount || (!isTracking && (maintenanceDue.length || recovery || recoveryUnreadable)));
+  const notices = hasNotice ? (
+    <ScrollView style={{ maxHeight: '32%', flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 6 }}>
+      {storageError && <Text style={styles.error}>{storageError}</Text>}
       {/* 電源断バックアップ復元バナー */}
       {recovery && !isTracking && (
         <View style={styles.recoveryBanner}>
@@ -408,183 +298,46 @@ export default function TrackScreen() {
         </View>
       )}
 
-      {/* ステータス */}
-      <View style={styles.statusBar}>
-        {isTracking && <View style={styles.statusDotActive} />}
-        {isTracking && <Text style={styles.statusText}>記録中</Text>}
-        <View style={styles.statusRight}>
-          {activeCar && trackingMode === 'car' && (
-            <View style={styles.activeCarBadge}>
-              <Text style={styles.activeCarText}>🚗 {activeCar.nickname}</Text>
-            </View>
-          )}
-          {/* モード選択（記録前のみ変更可） */}
-          <View style={styles.modePicker}>
-            {(Object.keys(MODE_CONFIG) as (keyof typeof MODE_CONFIG)[]).map(m => (
-              <TouchableOpacity
-                key={m}
-                style={[styles.modeBtn, trackingMode === m && styles.modeBtnActive]}
-                onPress={() => !isTracking && setTrackingMode(m)}
-                disabled={isTracking}
-              >
-                <Text style={styles.modeBtnText}>{MODE_CONFIG[m].icon}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-      </View>
+    </ScrollView>
+  ) : null;
 
-      {/* メトリクス */}
-      <View style={styles.metrics}>
-        <View style={styles.metric}>
-          <Text style={styles.metricValue}>{currentSpeed.toFixed(1)}</Text>
-          <Text style={styles.metricLabel}>km/h</Text>
-        </View>
-        <View style={styles.metric}>
-          <Text style={styles.metricValue}>{formatDuration(elapsed)}</Text>
-          <Text style={styles.metricLabel}>経過時間</Text>
-        </View>
-        <View style={styles.metric}>
-          <Text style={styles.metricValue}>{totalDist.toFixed(2)}</Text>
-          <Text style={styles.metricLabel}>km</Text>
-        </View>
-      </View>
-
-      <Text style={styles.points}>{currentPoints.length} ポイント記録済み</Text>
-      <GpsSourceBadge />
-      {storageError && <Text style={{ color: '#dc2626', textAlign: 'center', marginBottom: 8 }}>{storageError}</Text>}
-
-      {/* ミニマップ */}
-      <View style={styles.miniMapContainer}>
-        <WebView
-          ref={miniMapRef}
-          source={{ html: MINI_MAP_HTML, baseUrl: 'https://localhost' }}
-          style={styles.miniMap}
-          javaScriptEnabled
-          domStorageEnabled
-          cacheEnabled
-          cacheMode="LOAD_CACHE_ELSE_NETWORK"
-          originWhitelist={['*']}
-          mixedContentMode="always"
-          onLoad={handleMiniMapLoad}
-          overScrollMode="never"
-          bounces={false}
-          scrollEnabled={false}
-        />
-        {!isTracking && currentPoints.length === 0 && (
-          <View style={styles.miniMapOverlay}>
-            <Text style={styles.miniMapOverlayText}>記録開始すると軌跡が表示されます</Text>
-          </View>
-        )}
-      </View>
-
-      {!isTracking ? (
-        <TouchableOpacity style={styles.startButton} onPress={currentPoints.length >= 2 ? () => setShowNameModal(true) : handleStart} disabled={isSaving}>
-          <Text style={styles.startButtonText}>{isSaving ? '保存中…' : currentPoints.length >= 2 ? '保存を再試行' : '▶ 記録開始'}</Text>
-        </TouchableOpacity>
-      ) : (
-        <View style={styles.trackingButtons}>
-          <TouchableOpacity
-            style={[styles.pauseButton, isPaused && styles.resumeButton]}
-            disabled={isSaving}
-            onPress={() => isPaused ? resumeTracking() : pauseTracking()}
-          >
-            <Text style={styles.pauseButtonText}>{isPaused ? '▶ 再開' : '⏸ 一時停止'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.stopButton} onPress={() => setShowNameModal(true)} disabled={isSaving}>
-            <Text style={styles.stopButtonText}>■ 停止・保存</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {isTracking && (
-        <Text style={styles.bgNote}>
-          {isPaused ? '⏸ 一時停止中 — 再開すると記録を続けます' : '画面をロックしても記録は継続されます'}
-        </Text>
-      )}
-
+  return (
+    <>
+      <Dashboard notices={notices} onStart={handleStart} onStop={() => setShowNameModal(true)} starting={starting} />
       <HelpModal visible={showHelp} onClose={() => setHelpTarget(null)} title="記録画面の使い方" items={TRACK_HELP} />
 
-      <Modal visible={showNameModal} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>ルート名を入力</Text>
+      <Modal visible={showNameModal} transparent animationType="fade" onRequestClose={() => setShowNameModal(false)}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: theme.bg }]}>
+            <Text style={[styles.modalTitle, { color: theme.fg }]}>停止して保存</Text>
             <TextInput
-              style={styles.modalInput}
-              placeholder="例: 奥多摩ドライブ"
-              placeholderTextColor="#9ca3af"
-              value={routeName}
-              onChangeText={setRouteName}
-              autoFocus
+              style={[styles.modalInput, { backgroundColor: theme.box, color: theme.fg }]}
+              accessibilityLabel="ルート名" placeholder="ルート名（空欄なら日付）"
+              placeholderTextColor={theme.sub} value={routeName} onChangeText={setRouteName} autoFocus
             />
-            <TouchableOpacity style={styles.modalButton} onPress={handleSave}>
-              <Text style={styles.modalButtonText}>保存する</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setShowNameModal(false)}>
-              <Text style={styles.modalCancel}>キャンセル</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity style={[styles.modalButton, { backgroundColor: theme.box }]} onPress={() => setShowNameModal(false)}>
+                <Text style={[styles.modalButtonText, { color: theme.fg }]}>キャンセル</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.modalButton, { backgroundColor: theme.accent }]} disabled={isSaving} onPress={handleSave}>
+                <Text style={[styles.modalButtonText, { color: theme.onAccent }]}>保存する</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
+        </ScrollView>
       </Modal>
-    </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f4f6f9', padding: 24 },
-  statusBar: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
-  helpBtn: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#e5e7eb', justifyContent: 'center', alignItems: 'center' },
-  helpBtnText: { fontSize: 13, color: '#6b7280', fontWeight: '700', lineHeight: 16 },
-  statusRight: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 8 },
-  modePicker: { flexDirection: 'row', gap: 4 },
-  modeBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#e5e7eb', justifyContent: 'center', alignItems: 'center' },
-  modeBtnActive: { backgroundColor: '#2563eb' },
-  modeBtnText: { fontSize: 16 },
-  statusDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#d1d5db', marginRight: 8 },
-  statusDotActive: { backgroundColor: '#22c55e' },
-  statusText: { color: '#6b7280', fontSize: 16, fontWeight: '500' },
-  metrics: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 12, backgroundColor: '#fff', borderRadius: 16, padding: 20, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 3 },
-  metric: { alignItems: 'center' },
-  metricValue: { fontSize: 28, fontWeight: 'bold', color: '#1f2937' },
-  metricLabel: { fontSize: 12, color: '#9ca3af', marginTop: 4 },
-  points: { color: '#9ca3af', textAlign: 'center', marginBottom: 8, fontSize: 14 },
-  gpsSource: { color: '#9ca3af', textAlign: 'center', marginTop: -4, marginBottom: 8, fontSize: 12 },
-  gpsSourceLive: { color: '#16a34a', fontWeight: '600' },
-  gpsRetry: { color: '#2563eb', fontWeight: '700' },
-  miniMapContainer: { borderRadius: 14, overflow: 'hidden', height: 200, marginBottom: 16, borderWidth: 1, borderColor: '#e5e7eb' },
-  miniMap: { flex: 1 },
-  miniMapOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(244,246,249,0.7)', justifyContent: 'center', alignItems: 'center' },
-  miniMapOverlayText: { color: '#9ca3af', fontSize: 13, textAlign: 'center' },
-  startButton: {
-    backgroundColor: '#22c55e', borderRadius: 60, height: 120, width: 120,
-    alignSelf: 'center', justifyContent: 'center', alignItems: 'center',
-    shadowColor: '#22c55e', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 12, elevation: 8,
-  },
-  startButtonText: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
-  trackingButtons: { flexDirection: 'row', alignSelf: 'center', gap: 16, alignItems: 'center' },
-  pauseButton: {
-    backgroundColor: '#f59e0b', borderRadius: 50, height: 90, width: 90,
-    justifyContent: 'center', alignItems: 'center',
-    shadowColor: '#f59e0b', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 10, elevation: 6,
-  },
-  resumeButton: { backgroundColor: '#22c55e', shadowColor: '#22c55e' },
-  pauseButtonText: { color: '#fff', fontWeight: 'bold', fontSize: 13, textAlign: 'center' },
-  stopButton: {
-    backgroundColor: '#ef4444', borderRadius: 60, height: 120, width: 120,
-    justifyContent: 'center', alignItems: 'center',
-    shadowColor: '#ef4444', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 12, elevation: 8,
-  },
-  stopButtonText: { color: '#fff', fontWeight: 'bold', fontSize: 14, textAlign: 'center' },
-  bgNote: { color: '#9ca3af', textAlign: 'center', marginTop: 20, fontSize: 13 },
-  activeCarBadge: { backgroundColor: '#eff6ff', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
-  activeCarText: { color: '#2563eb', fontSize: 12, fontWeight: '600' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: 32 },
-  modalCard: { backgroundColor: '#fff', borderRadius: 16, padding: 24, shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.15, shadowRadius: 24, elevation: 10 },
-  modalTitle: { color: '#1f2937', fontSize: 18, fontWeight: 'bold', marginBottom: 16 },
-  modalInput: { backgroundColor: '#f8f9fa', color: '#1f2937', borderRadius: 10, padding: 14, marginBottom: 16, fontSize: 16, borderWidth: 1.5, borderColor: '#e8eaed' },
-  modalButton: { backgroundColor: '#2563eb', borderRadius: 10, padding: 14, alignItems: 'center', marginBottom: 12 },
-  modalButtonText: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
-  modalCancel: { color: '#9ca3af', textAlign: 'center', fontSize: 14 },
+  error: { color: '#b91c1c', backgroundColor: '#fef2f2', padding: 10, borderRadius: 10, marginBottom: 6 },
+  modalOverlay: { flexGrow: 1, backgroundColor: '#0008', justifyContent: 'center', alignItems: 'center', padding: 18 },
+  modalCard: { width: '100%', maxWidth: 410, borderRadius: 16, padding: 20, gap: 14 },
+  modalTitle: { fontSize: 20, fontWeight: '700' },
+  modalInput: { borderRadius: 10, padding: 13, fontSize: 16 },
+  modalButton: { flex: 1, borderRadius: 10, padding: 12, alignItems: 'center' },
+  modalButtonText: { fontWeight: '700', fontSize: 15 },
   maintBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fffbeb', borderRadius: 12, padding: 12, marginBottom: 12, borderLeftWidth: 4, borderLeftColor: '#f59e0b' },
   maintBannerOver: { backgroundColor: '#fef2f2', borderLeftColor: '#ef4444' },
   maintText: { color: '#92400e', fontWeight: '600', fontSize: 13, flex: 1 },

@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { View, TouchableOpacity, Text, AppState } from 'react-native';
+import { View, TouchableOpacity, Text, AppState, useWindowDimensions } from 'react-native';
+import { useDriveStore } from '../../src/store/driveStore';
+import { driveTheme } from '../../src/utils/driveDisplay';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,10 +21,14 @@ const TABS: { name: string; title: string; icon: IoniconName; activeIcon: Ionico
   { name: 'settings',  title: '設定',   icon: 'settings-outline',    activeIcon: 'settings' },
 ];
 
-const HELP_TABS = new Set(['map', 'track', 'routes', 'landmarks', 'cars']);
+const HELP_TABS = new Set(['map', 'routes', 'landmarks', 'cars']);
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const { prefs, load, showTabs } = useDriveStore();
+  const theme = driveTheme(prefs);
+  useEffect(() => { void load(); }, [load]);
   const maintenanceWarning = useCarStore(s => s.maintenanceDue.length > 0);
   const refreshMaintenanceDue = useCarStore(s => s.refreshMaintenanceDue);
   const userId = useAuthStore(s => s.user?.uid);
@@ -55,16 +61,18 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={({ route }) => ({
+        headerShown: route.name !== 'track',
         tabBarStyle: {
-          backgroundColor: '#ffffff',
-          borderTopColor: '#f0f0f0',
+          display: route.name === 'track' && width > height && !showTabs ? 'none' : 'flex',
+          backgroundColor: route.name === 'track' ? theme.bg : '#ffffff',
+          borderTopColor: route.name === 'track' ? theme.edge : '#f0f0f0',
           borderTopWidth: 1,
           height: 60 + insets.bottom,
           paddingBottom: 8 + insets.bottom,
           paddingTop: 4,
         },
-        tabBarActiveTintColor: '#2563eb',
-        tabBarInactiveTintColor: '#9ca3af',
+        tabBarActiveTintColor: route.name === 'track' ? theme.accent : '#2563eb',
+        tabBarInactiveTintColor: route.name === 'track' ? theme.sub : '#9ca3af',
         tabBarLabelStyle: { fontSize: 10, fontWeight: '500' },
         headerStyle: { backgroundColor: '#ffffff' },
         headerTitleStyle: { fontSize: 16, fontWeight: '700', color: '#111827' },

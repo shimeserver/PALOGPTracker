@@ -9,7 +9,7 @@ import { deleteAllUserRoutes } from '../../src/firebase/routes';
 import { collection, getDocs, query, where, deleteDoc } from 'firebase/firestore';
 import ExternalGpsSettings from '../../src/components/ExternalGpsSettings';
 
-const VERSION = '1.5.0';
+const VERSION = require('../../package.json').version as string;
 
 const PRIVACY_POLICY = `プライバシーポリシー
 
