@@ -1,3 +1,4 @@
+import { markerScript, markerStyle } from '../../src/components/drive/mapMarkers';
 import { useScreenStyles, type ScreenColors } from '../../src/components/drive/screenTheme';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -30,23 +31,25 @@ import { SPOT_CATEGORIES, categorizeByName } from '../../src/utils/spotCategory'
 const htmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const jsSafe = (s: string) => JSON.stringify(htmlEsc(s)).replace(/</g, '\\u003c');
 
-const LANDMARK_MAP_HTML = (lat: number, lng: number, name: string, colors: ScreenColors) => `<!DOCTYPE html>
+const LANDMARK_MAP_HTML = (lat: number, lng: number, name: string, category: string, colors: ScreenColors) => `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
   <link rel="stylesheet" href="file:///android_asset/leaflet.min.css"/>
   <script src="file:///android_asset/leaflet.min.js"></script>
-  <style>${colors.day ? '' : '.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) saturate(.36) brightness(1.65)}'}body,html,#map{margin:0;padding:0;width:100%;height:100%;overflow:hidden}.leaflet-control-attribution{font-size:9px}</style>
+  <style>${markerStyle}${colors.day ? '' : '.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) saturate(.36) brightness(1.65)}'}body,html,#map{margin:0;padding:0;width:100%;height:100%;overflow:hidden}.leaflet-control-attribution{font-size:9px}</style>
 </head>
 <body>
 <div id="map"></div>
 <script>
+${markerScript}
+pinTheme('${colors.bg}','${colors.fg}','${colors.accent}');
 var map = L.map('map',{zoomControl:false}).setView([${lat},${lng}],15);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
   attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',maxZoom:19
 }).addTo(map);
-L.circleMarker([${lat},${lng}],{radius:8,color:'${colors.bg}',weight:2,fillColor:'${colors.accent}',fillOpacity:1}).addTo(map).bindPopup(${jsSafe(name)});
+L.marker([${lat},${lng}],{icon:pin('spot',${jsSafe(category)})}).addTo(map).bindPopup(${jsSafe(name)});
 </script>
 </body>
 </html>`;
@@ -199,7 +202,7 @@ export default function LandmarkDetailScreen() {
       {/* 地図 */}
       <WebView
         style={styles.map}
-        source={{ html: LANDMARK_MAP_HTML(landmark.lat, landmark.lng, landmark.name, colors) }}
+        source={{ html: LANDMARK_MAP_HTML(landmark.lat, landmark.lng, landmark.name, landmark.category || 'その他', colors) }}
         scrollEnabled={false}
       />
 

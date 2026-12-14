@@ -1,3 +1,4 @@
+import { markerScript, markerStyle } from './mapMarkers';
 import { memo, useEffect, useRef, useState } from 'react';
 import { useIsFocused } from '@react-navigation/native';
 import * as Location from 'expo-location';
@@ -18,6 +19,7 @@ const source = {
   <link rel="stylesheet" href="file:///android_asset/leaflet.min.css"/>
   <script src="file:///android_asset/leaflet.min.js"></script>
   <style>
+    ${markerStyle}
     html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:var(--surface)}
     #map{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
     .night .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) saturate(.36) brightness(1.65)}
@@ -27,6 +29,7 @@ const source = {
   </style></head><body>
   <div id="map"></div>
   <script>
+    ${markerScript}
     const map=L.map('map',{zoomControl:false}).setView([35.681236,139.767125],14);
     map.attributionControl.setPrefix(false);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
@@ -36,8 +39,8 @@ const source = {
     const line=L.polyline([],{weight:4}).addTo(map);
     const fresh=L.polyline([],{weight:5}).addTo(map);
     const candidates=L.layerGroup().addTo(map);
-    const start=L.circleMarker([0,0],{radius:4,weight:3,fillOpacity:1});
-    const current=L.circleMarker([0,0],{radius:7,color:'#fff',weight:2,fillOpacity:1});
+    const start=L.marker([0,0],{icon:pin('start'),interactive:false,keyboard:false});
+    const current=L.marker([0,0],{icon:pin('cursor'),interactive:false,keyboard:false,zIndexOffset:200});
     let points=[], follow=true, closeUp=false, bearing=null;
     const pane=map.getContainer();
     const attribution=map.attributionControl.getContainer();
@@ -72,20 +75,22 @@ const source = {
       document.documentElement.style.setProperty('--ink',fg);
       outline.setStyle({color:bg});line.setStyle({color:accent});
       fresh.setStyle({color:accent});
-      current.setStyle({fillColor:accent});start.setStyle({color:accent,fillColor:bg});
+      pinTheme(bg,fg,accent);
     };
     window.setDiscoveries=(paths,stops,base)=>{
       line.setStyle({color:base});
       fresh.setLatLngs(paths);
       candidates.clearLayers();
-      stops.forEach(p=>L.circleMarker(p,{radius:6,color:'#fff',weight:2,fillColor:'#e27715',fillOpacity:1}).addTo(candidates));
+      stops.forEach(p=>L.marker(p,{icon:pin('stop'),interactive:false,keyboard:false}).addTo(candidates));
     };
-    window.updateRoute=coords=>{
+    window.updateRoute=(coords,saved)=>{
       points=coords;
       outline.setLatLngs(coords);line.setLatLngs(coords);
       if(!coords.length){start.remove();current.remove();follow=true;closeUp=false;return}
+      if(!map.hasLayer(current))current.setIcon(pin(saved?'finish':'cursor'));
       start.setLatLng(coords[0]).addTo(map);
       current.setLatLng(coords[coords.length-1]).addTo(map);
+      if(!saved)pointAlong(current,coords);
       fit();
     };
     window.addEventListener('resize',()=>{if(bearing!==null)window.heading(bearing)});
@@ -146,8 +151,8 @@ export const DriveMap = memo(function DriveMap({ theme, full, toggle, savedPoint
     );
   }, [ready, day, accent, bg, fg]);
   useEffect(() => {
-    if (ready) ref.current?.injectJavaScript('window.updateRoute(' + JSON.stringify(mapPreview(points)) + ');true;');
-  }, [ready, points]);
+    if (ready) ref.current?.injectJavaScript('window.updateRoute(' + JSON.stringify(mapPreview(points)) + ',' + !!savedPoints + ');true;');
+  }, [ready, points, savedPoints]);
   useEffect(() => {
     if (!ready || !savedPoints) return;
     const base = discoveries ? (day ? '#657790' : '#9ba8b9') : accent;

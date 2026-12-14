@@ -1,12 +1,14 @@
+import { RouteTags } from '../../src/components/drive/RouteTags';
+import { routeLabelIndex, routeLabels } from '../../src/utils/routeLabels';
 import { Ionicons } from '@expo/vector-icons';
 import { MetricStrip } from '../../src/components/drive/MetricStrip';
 import { useScreenStyles, type ScreenColors } from '../../src/components/drive/screenTheme';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, TextInput, ScrollView } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useAuthStore } from '../../src/store/authStore';
 import { getUserRoutesMetadata, getUserRoutesMetadataSince, deleteRoute, RouteMetadata } from '../../src/firebase/routes';
-import { getUserCars } from '../../src/firebase/cars';
+import { getUserCars, getUserTags, type TagDef } from '../../src/firebase/cars';
 import { loadCachedRoutes, saveRoutesCache, clearRoutesCache, mergeRoutes } from '../../src/utils/routeCache';
 import HelpModal from '../../src/components/HelpModal';
 import { useUiStore } from '../../src/store/uiStore';
@@ -15,7 +17,7 @@ const ROUTES_HELP = [
   { q: 'ルートの見方は？', a: 'タップすると詳細マップが開きます。長押しで削除できます。' },
   { q: 'アイコンの意味は？', a: '車・自転車・徒歩／公共交通の移動手段を表します。' },
   { q: 'ルート名を変えるには？', a: '詳細画面のルート名の横にある ✏️ をタップすると変更できます。' },
-  { q: '絞り込みは？', a: '検索欄で名前検索、その下のチップで車両・年の絞り込みができます。' },
+  { q: '絞り込みは？', a: '検索欄でルート名・車名・タグを検索、その下のチップで車両・年の絞り込みができます。' },
   { q: 'ルートが消えてしまった？', a: '引っ張って更新（プルダウン）してみてください。Firebaseと同期します。' },
 ];
 
@@ -42,10 +44,16 @@ export default function RoutesScreen() {
   const [yearFilter, setYearFilter] = useState<number | null>(null);
   const [cars, setCars] = useState<{ id?: string; nickname: string; tagId?: string }[]>([]);
 
-  useEffect(() => {
+  const [tags, setTags] = useState<TagDef[]>([]);
+  const labelIndex = useMemo(() => routeLabelIndex(tags, cars), [tags, cars]);
+
+  useFocusEffect(useCallback(() => {
     if (!user) return;
-    getUserCars(user.uid).then(setCars).catch(() => {});
-  }, [user?.uid]);
+    let active = true;
+    getUserCars(user.uid).then(data => { if (active) setCars(data); }).catch(() => {});
+    getUserTags(user.uid).then(data => { if (active) setTags(data); }).catch(() => {});
+    return () => { active = false; };
+  }, [user?.uid]));
 
   const years = useMemo(
     () => Array.from(new Set(routes.map(r => new Date(r.startTime).getFullYear()))).sort((a, b) => b - a),
@@ -53,10 +61,11 @@ export default function RoutesScreen() {
   );
 
   const filteredRoutes = useMemo(() => routes.filter(r =>
-    (!search || (r.name ?? '').toLowerCase().includes(search.toLowerCase())) &&
+    (!search || (r.name ?? '').toLowerCase().includes(search.toLowerCase()) ||
+      routeLabels(r.tags, labelIndex).some(tag => tag.name.toLowerCase().includes(search.toLowerCase()))) &&
     (!carTagFilter || (r.tags ?? []).includes(carTagFilter)) &&
     (!yearFilter || new Date(r.startTime).getFullYear() === yearFilter)
-  ), [routes, search, carTagFilter, yearFilter]);
+  ), [routes, search, carTagFilter, yearFilter, labelIndex]);
 
   // 起動時 / アカウント切替時: キャッシュを即表示 → 差分フェッチ
   useEffect(() => {
@@ -65,6 +74,9 @@ export default function RoutesScreen() {
     // アカウントが変わったら前ユーザーのデータをクリア
     loadedUidRef.current = user.uid;
     setRoutes([]);
+    setTags([]);
+    setCars([]);
+    setCarTagFilter(null);
     setLoading(true);
 
     (async () => {
@@ -166,7 +178,10 @@ export default function RoutesScreen() {
           </TouchableOpacity>
         </View>
       </View>
-      <Text style={styles.cardDate}>{formatDate(item.startTime)}</Text>
+      <View style={styles.cardInfo}>
+        <Text style={styles.cardDate}>{formatDate(item.startTime)}</Text>
+        <RouteTags colors={colors} ids={item.tags} index={labelIndex} />
+      </View>
       <View style={styles.cardMetrics}>
         <Text style={styles.distance}>{item.totalDistance.toFixed(1)} <Text style={styles.cardMetric}>km</Text></Text>
         <Text style={styles.cardMetric}>{formatDuration(item.startTime, item.endTime)}</Text>
@@ -192,7 +207,7 @@ export default function RoutesScreen() {
         ]} />
         <TextInput
           style={styles.searchInput}
-          placeholder="ルート名で検索"
+          placeholder="ルート名・車名・タグで検索"
           placeholderTextColor={colors.sub}
           value={search}
           onChangeText={setSearch}
@@ -205,6 +220,7 @@ export default function RoutesScreen() {
                 style={[styles.filterChip, carTagFilter === c.tagId && styles.filterChipActive]}
                 onPress={() => setCarTagFilter(carTagFilter === c.tagId ? null : c.tagId!)}
               >
+                <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: labelIndex.get(c.tagId!)?.color || colors.sub }} />
                 <Text style={[styles.filterChipText, carTagFilter === c.tagId && styles.filterChipTextActive]}>{c.nickname}</Text>
               </TouchableOpacity>
             ))}
@@ -247,7 +263,7 @@ const makeStyles = (colors: ScreenColors) => StyleSheet.create({
   syncText: { fontSize: 12, color: colors.accent },
   filterArea: { paddingHorizontal: 16, paddingBottom: 10, backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.edge },
   searchInput: { backgroundColor: colors.field, color: colors.fg, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 14 },
-  filterChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: colors.field, borderWidth: 1, borderColor: colors.edge, marginRight: 8, marginBottom: 6 },
+  filterChip: { flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: colors.field, borderWidth: 1, borderColor: colors.edge, marginRight: 8, marginBottom: 6 },
   filterChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
   filterChipText: { fontSize: 12, color: colors.sub, fontWeight: '500' },
   filterChipTextActive: { color: colors.onAccent, fontWeight: '700' },
@@ -259,7 +275,8 @@ const makeStyles = (colors: ScreenColors) => StyleSheet.create({
   cardName: { color: colors.fg, fontSize: 15, fontWeight: '600', flex: 1, marginRight: 8 },
   badge: { backgroundColor: colors.successBg, color: colors.success, fontSize: 11, fontWeight: '500', borderRadius: 4, paddingHorizontal: 8, paddingVertical: 2 },
   badgeImported: { backgroundColor: colors.warningBg, color: colors.warning },
-  cardDate: { color: colors.sub, fontSize: 12, marginBottom: 8 },
+  cardInfo: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 4, marginBottom: 8 },
+  cardDate: { color: colors.sub, fontSize: 12 },
   distance: { fontSize: 21, fontWeight: '700', fontVariant: ['tabular-nums'], color: colors.fg },
   cardMetrics: { flexDirection: 'row', alignItems: 'baseline', gap: 14, flexWrap: 'wrap' },
   cardMetric: { color: colors.sub, fontSize: 13 },

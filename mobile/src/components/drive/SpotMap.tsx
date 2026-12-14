@@ -6,7 +6,7 @@ import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Landmark } from '../../types';
 import type { ScreenColors } from './screenTheme';
-import { categoryEmoji } from '../../utils/spotCategory';
+import { markerScript, markerStyle, spotColors } from './mapMarkers';
 
 // スポットカテゴリのフィルタグループ（Web版と同じ体系）
 type SpotCatKey = 'conv' | 'gas' | 'sapa' | 'other';
@@ -21,7 +21,6 @@ function spotCatKey(category: string): SpotCatKey {
   if (category === 'SA/PA') return 'sapa';
   return 'other';
 }
-const SPOT_CAT_COLORS: Record<SpotCatKey, string> = { conv: '#0284c7', gas: '#16a34a', sapa: '#7c3aed', other: '#f59e0b' };
 
 const source = {
   baseUrl: 'https://localhost',
@@ -30,6 +29,7 @@ const source = {
 <link rel="stylesheet" href="file:///android_asset/leaflet.min.css"/>
 <script src="file:///android_asset/leaflet.min.js"></script>
 <style>
+  ${markerStyle}
   body,html,#map{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg)}
   .night .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) saturate(.36) brightness(1.65)}
   .leaflet-control-attribution{font-size:10px}
@@ -37,6 +37,7 @@ const source = {
   .leaflet-popup-content{line-height:1.7}
   button{display:block;background:none;border:none;padding:10px 0 2px;color:var(--accent);font-weight:700}
 </style></head><body><div id="map"></div><script>
+${markerScript}
 const map=L.map('map',{zoomControl:false}).setView([35.68,139.76],10);
 map.attributionControl.setPrefix(false);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
@@ -46,7 +47,7 @@ const pins=L.featureGroup().addTo(map);
 let here;
 window.locate=(lat,lng)=>{
   if(here)here.remove();
-  here=L.circleMarker([lat,lng],{color:'#fff',fillColor:'#277af6',fillOpacity:1,radius:8}).addTo(map);
+  here=L.marker([lat,lng],{icon:pin('here'),interactive:false,keyboard:false,zIndexOffset:100}).addTo(map);
   map.setView([lat,lng],15);
 };
 window.fit=()=>{if(pins.getLayers().length)map.fitBounds(pins.getBounds(),{padding:[32,32],maxZoom:15,animate:false})};
@@ -54,15 +55,14 @@ window.showSpots=(items,day,bg,fg,accent)=>{
   document.body.className=day?'day':'night';
   const style=document.documentElement.style;
   style.setProperty('--bg',bg);style.setProperty('--fg',fg);style.setProperty('--accent',accent);
+  pinTheme(bg,fg,accent);
   pins.clearLayers();
   items.forEach((item,index)=>{
-    const marker=L.circleMarker([item.lat,item.lng],{
-      radius:9,color:bg,weight:2,fillColor:item.color,fillOpacity:.96
-    }).addTo(pins);
+    const marker=L.marker([item.lat,item.lng],{icon:pin('spot',item.category),title:item.name}).addTo(pins);
     marker.bindPopup(()=>{
       const card=document.createElement('div');
       const name=document.createElement('strong');
-      name.textContent=item.icon+' '+item.name;
+      name.textContent=item.name;
       const info=document.createElement('div');
       info.textContent=item.category+'　訪問 '+item.visits+'回';
       const open=document.createElement('button');
@@ -108,7 +108,6 @@ export function SpotMap({ landmarks, colors, onOpen }: Props) {
     if (!ready) return;
     const pins = visible.map(l => ({
       lat: l.lat, lng: l.lng, name: l.name, category: l.category, visits: l.visitCount,
-      icon: categoryEmoji(l.category), color: SPOT_CAT_COLORS[spotCatKey(l.category)],
     }));
     ref.current?.injectJavaScript('window.showSpots(...' +
       JSON.stringify([pins, colors.day, colors.bg, colors.fg, colors.accent]) + ');true;');
@@ -132,7 +131,7 @@ export function SpotMap({ landmarks, colors, onOpen }: Props) {
         {SPOT_CAT_CHIPS.map(({ key, label }) => (
           <TouchableOpacity key={key} onPress={() => toggle(key)} accessibilityState={{ selected: filters[key] }}
             style={[s.chip, { borderColor: colors.edge, backgroundColor: colors.panel }]}>
-            <View style={[s.dot, { backgroundColor: filters[key] ? SPOT_CAT_COLORS[key] : colors.edge }]} />
+            <View style={[s.dot, { backgroundColor: filters[key] ? spotColors[key] : colors.edge }]} />
             <Text style={{ color: filters[key] ? colors.fg : colors.sub, fontSize: 12 }}>{label}</Text>
           </TouchableOpacity>
         ))}

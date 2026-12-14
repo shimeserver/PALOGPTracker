@@ -1,3 +1,6 @@
+import { RouteTags } from '../../src/components/drive/RouteTags';
+import { routeLabelIndex } from '../../src/utils/routeLabels';
+import { markerScript, markerStyle } from '../../src/components/drive/mapMarkers';
 import { useScreenStyles, type ScreenColors } from '../../src/components/drive/screenTheme';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DriveResult } from '../../src/components/drive/DriveResult';
@@ -7,7 +10,7 @@ import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
 import WebView from 'react-native-webview';
 import { getRoute, updateRoute } from '../../src/firebase/routes';
-import { getUserTags, getUserCars, addFuelLog, getFuelLogs } from '../../src/firebase/cars';
+import { getUserTags, getUserCars, addFuelLog, getFuelLogs, type TagDef } from '../../src/firebase/cars';
 import { loadCachedRoutes } from '../../src/utils/routeCache';
 import { carForRoute, estimateFuelCost, formatYen, FuelCostEstimate } from '../../src/utils/carMetrics';
 import { checkSegmentsForRoute } from '../../src/firebase/segments';
@@ -16,7 +19,7 @@ import { RoutePhoto, albumPhotosForRoute, mergeRoutePhotos, positionAt, PHOTO_WI
 import { devicePhotosBetween, hasMediaAccess, requestMediaAccess } from '../../src/utils/galleryScan';
 import { Landmark } from '../../src/types';
 import { saveLandmark, getUserLandmarks, recordVisit, recordVisitOnly } from '../../src/firebase/landmarks';
-import { Route, TrackingMode } from '../../src/types';
+import { Car, Route, TrackingMode } from '../../src/types';
 import { useAuthStore } from '../../src/store/authStore';
 import { detectStops, matchStopsToLandmarks, StopCluster } from '../../src/utils/visitDetection';
 import { SPOT_CATEGORIES, categorizeByName, categoryEmoji } from '../../src/utils/spotCategory';
@@ -42,23 +45,16 @@ const makeMapHtml = (colors: ScreenColors) => `<!DOCTYPE html>
   <script src="file:///android_asset/leaflet.min.js"></script>
   <style>
     body,html,#map{margin:0;padding:0;width:100%;height:100%;overflow:hidden}
+    ${markerStyle}
     .leaflet-control-attribution{font-size:9px}
-    .pin-start{background:#22c55e;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:12px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);white-space:nowrap}
-    .pin-end{background:#ef4444;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:12px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);white-space:nowrap}
-    .pin-cursor{width:16px;height:16px;background:#4fc3f7;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 3px rgba(79,195,247,0.4)}
     ${colors.day ? '' : '.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) saturate(.36) brightness(1.65)}'}
-    .pin-stop{width:20px;height:20px;background:#3b82f6;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,0.4);cursor:pointer}
-    .pin-lm{display:flex;flex-direction:column;align-items:center;cursor:pointer}
-    .pin-lm-dot{width:28px;height:28px;background:#f59e0b;border:2.5px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;box-shadow:0 2px 6px rgba(0,0,0,0.3)}
-    .pin-lm-fuel{background:#16a34a}
-    .pin-photo{width:26px;height:26px;background:#fff;border:2px solid #f97316;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 2px 6px rgba(0,0,0,0.35);position:relative}
-    .pin-photo-n{position:absolute;top:-7px;right:-9px;background:#f97316;color:#fff;font-size:9px;font-weight:700;border-radius:8px;padding:0 4px;border:1.5px solid #fff}
-    .pin-lm-label{background:rgba(255,255,255,0.95);color:#1f2937;font-size:9px;font-weight:600;padding:1px 5px;border-radius:6px;margin-top:1px;white-space:nowrap;max-width:80px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 3px rgba(0,0,0,0.15)}
   </style>
 </head>
 <body>
 <div id="map"></div>
 <script>
+${markerScript}
+pinTheme('${colors.bg}','${colors.fg}','${colors.accent}');
 var map = L.map('map',{zoomControl:true}).setView([35.681236,139.767125],13);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
   attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -73,33 +69,26 @@ var stopMarkers = [];
 var lmMarkers = [];
 var playbackPoints = null;
 
-function makeIcon(cls){ return L.divIcon({html:'<div class="'+cls+'"></div>',className:'',iconAnchor:[20,10]}); }
-function makeCursor(){ return L.divIcon({html:'<div class="pin-cursor"></div>',className:'',iconSize:[16,16],iconAnchor:[8,8]}); }
-function makeStopIcon(){ return L.divIcon({html:'<div class="pin-stop"></div>',className:'',iconSize:[20,20],iconAnchor:[10,10]}); }
 
 window.initRoute = function(points) {
   if(!points||points.length===0) return;
   var latlngs = points.map(function(p){return[p.lat,p.lng];});
+  if(routeLine)routeLine.remove();
+  if(startMarker)startMarker.remove();
+  if(endMarker)endMarker.remove();
   routeLine = L.polyline(latlngs,{color:'${colors.accent}',weight:4,opacity:0.9}).addTo(map);
   map.fitBounds(routeLine.getBounds(),{padding:[40,40]});
-  startMarker = L.marker([points[0].lat,points[0].lng],{icon:makeIcon('pin-start')}).addTo(map);
+  startMarker = L.marker([points[0].lat,points[0].lng],{icon:pin('start')}).addTo(map);
   if(points.length>1){
-    endMarker = L.marker([points[points.length-1].lat,points[points.length-1].lng],{icon:makeIcon('pin-end')}).addTo(map);
+    endMarker = L.marker([points[points.length-1].lat,points[points.length-1].lng],{icon:pin('finish')}).addTo(map);
   }
 };
 
-function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 window.setLandmarks = function(landmarks) {
   lmMarkers.forEach(function(m){map.removeLayer(m);});
   lmMarkers = [];
   landmarks.forEach(function(lm){
-    var isFuel = lm.category === 'ガソリンスタンド';
-    var emoji = lm.emoji || '★';
-    var dotCls = 'pin-lm-dot' + (isFuel ? ' pin-lm-fuel' : '');
-    var short = lm.name.length > 8 ? lm.name.slice(0,8)+'…' : lm.name;
-    var html = '<div class="pin-lm"><div class="'+dotCls+'">'+emoji+'</div><div class="pin-lm-label">'+escHtml(short)+'</div></div>';
-    var icon = L.divIcon({html:html,className:'',iconSize:[80,42],iconAnchor:[40,34]});
-    var m = L.marker([lm.lat,lm.lng],{icon:icon}).addTo(map);
+    var m = L.marker([lm.lat,lm.lng],{icon:pin('spot',lm.category,lm.name),title:lm.name}).addTo(map);
     m.on('click',function(){
       window.ReactNativeWebView.postMessage(JSON.stringify({
         type:'tapLandmark',id:lm.id,name:lm.name,category:lm.category,lat:lm.lat,lng:lm.lng
@@ -113,9 +102,9 @@ window.setStopCandidates = function(stops) {
   stopMarkers.forEach(function(m){map.removeLayer(m);});
   stopMarkers = [];
   stops.forEach(function(stop){
-    var m = L.marker([stop.lat,stop.lng],{icon:makeStopIcon()}).addTo(map);
+    var m = L.marker([stop.lat,stop.lng],{icon:pin('stop')}).addTo(map);
     m.bindPopup(
-      '<b style="font-size:13px">🔵 未登録スポット候補</b><br>' +
+      '<b style="font-size:13px">＋ 未登録スポット候補</b><br>' +
       '<span style="font-size:11px;color:#6b7280">' + Math.round(stop.durationMs/60000) + '分滞在</span><br>' +
       '<span style="font-size:11px;color:#2563eb">タップしてスポット追加</span>',
       {maxWidth:200}
@@ -137,8 +126,7 @@ window.setPhotos = function(photos) {
   photoMarkers.forEach(function(m){map.removeLayer(m);});
   photoMarkers = [];
   photos.forEach(function(p){
-    var html = '<div class="pin-photo">📷' + (p.n > 1 ? '<span class="pin-photo-n">' + p.n + '</span>' : '') + '</div>';
-    var icon = L.divIcon({html:html,className:'',iconSize:[26,26],iconAnchor:[13,13]});
+    var icon = pin('photo',null,null,p.n);
     var m = L.marker([p.lat,p.lng],{icon:icon,zIndexOffset:500}).addTo(map);
     m.on('click',function(){ window.ReactNativeWebView.postMessage(JSON.stringify({type:'tapPhoto',i:p.i})); });
     photoMarkers.push(m);
@@ -158,10 +146,11 @@ window.updatePlayback = function(index) {
   if(routeLine) routeLine.setLatLngs(latlngs);
   var cur = playbackPoints[index];
   if(!cursorMarker){
-    cursorMarker = L.marker([cur.lat,cur.lng],{icon:makeCursor(),zIndexOffset:1000}).addTo(map);
+    cursorMarker = L.marker([cur.lat,cur.lng],{icon:pin('cursor'),zIndexOffset:1000}).addTo(map);
   } else {
     cursorMarker.setLatLng([cur.lat,cur.lng]);
   }
+  pointAlong(cursorMarker,latlngs);
   map.panTo([cur.lat,cur.lng],{animate:true,duration:0.2});
 };
 
@@ -171,7 +160,7 @@ window.resetPlayback = function(points) {
   if(routeLine) routeLine.setLatLngs(latlngs);
   if(cursorMarker){ cursorMarker.remove(); cursorMarker=null; }
   if(!endMarker && points.length>1){
-    endMarker = L.marker([points[points.length-1].lat,points[points.length-1].lng],{icon:makeIcon('pin-end')}).addTo(map);
+    endMarker = L.marker([points[points.length-1].lat,points[points.length-1].lng],{icon:pin('finish')}).addTo(map);
   }
   map.fitBounds(L.polyline(latlngs).getBounds(),{padding:[40,40]});
 };
@@ -212,13 +201,14 @@ export default function RouteDetailScreen() {
   const [fuelCarId, setFuelCarId] = useState('');
   const [fuelTimestamp, setFuelTimestamp] = useState(0);
   const [savingFuel, setSavingFuel] = useState(false);
-  const [userCars, setUserCars] = useState<{ id: string; nickname: string; tagId?: string }[]>([]);
+  const [userCars, setUserCars] = useState<Car[]>([]);
 
   // モード／タグ編集
   const [editModeModal, setEditModeModal] = useState(false);
   const [editMode, setEditMode] = useState<TrackingMode>('car');
   const [editTagId, setEditTagId] = useState<string | null>(null);
-  const [userTags, setUserTags] = useState<{ id: string; name: string; color: string }[]>([]);
+  const [userTags, setUserTags] = useState<TagDef[]>([]);
+  const labelIndex = useMemo(() => routeLabelIndex(userTags, userCars), [userTags, userCars]);
   const [savingMode, setSavingMode] = useState(false);
 
   // ガソリン代の目安（車・燃費・単価が揃わなければ null）
@@ -246,8 +236,11 @@ export default function RouteDetailScreen() {
 
   useEffect(() => {
     if (!user) return;
-    getUserTags(user.uid).then(setUserTags).catch(() => {});
-  }, [user]);
+    let active = true;
+    getUserTags(user.uid).then(tags => { if (active) setUserTags(tags); }).catch(() => {});
+    getUserCars(user.uid).then(cars => { if (active) setUserCars(cars); }).catch(() => {});
+    return () => { active = false; };
+  }, [user?.uid]);
 
   // ガソリン代の目安 = 距離 ÷ その車の平均燃費（満タン法）× ルート当時の単価
   useEffect(() => {
@@ -255,20 +248,19 @@ export default function RouteDetailScreen() {
     let alive = true;
     (async () => {
       try {
-        const [cars, tags, cache] = await Promise.all([getUserCars(user.uid), getUserTags(user.uid), loadCachedRoutes(user.uid)]);
-        const hit = carForRoute(route, cars, tags);
+        const hit = carForRoute(route, userCars, userTags);
         if (!hit) { if (alive) setFuelCost(null); return; }
-        const logs = await getFuelLogs(hit.car.id);
+        const [logs, cache] = await Promise.all([getFuelLogs(hit.car.id), loadCachedRoutes(user.uid)]);
         // 燃費の距離はルート一覧のキャッシュから（このルートがまだ入っていなければ足す）
         const all = cache?.routes ?? [];
         const routes = all.some(r => r.id === route.id) ? all : [...all, route];
-        if (alive) setFuelCost(estimateFuelCost(route, hit.car, hit.assumed, logs, routes, tags));
+        if (alive) setFuelCost(estimateFuelCost(route, hit.car, hit.assumed, logs, routes, userTags));
       } catch {
         if (alive) setFuelCost(null);
       }
     })();
     return () => { alive = false; };
-  }, [route?.id, route?.tags?.join(','), route?.mode, route?.totalDistance, user?.uid, fuelReload]);
+  }, [route?.id, route?.tags?.join(','), route?.mode, route?.totalDistance, user?.uid, userCars, userTags, fuelReload]);
 
   useEffect(() => {
     if (!route || !user || route.points.length < 2) { setSegResults([]); return; }
@@ -290,11 +282,6 @@ export default function RouteDetailScreen() {
         if (initialized.current && unmatchedStops.length > 0) {
           webviewRef.current?.injectJavaScript(`window.setStopCandidates(${JSON.stringify(unmatchedStops)});true;`);
         }
-      }
-      // ランドマーク表示
-      const lmData = landmarks.map(lm => ({ id: lm.id, name: lm.name, category: lm.category, lat: lm.lat, lng: lm.lng, emoji: categoryEmoji(lm.category) }));
-      if (initialized.current) {
-        webviewRef.current?.injectJavaScript(`window.setLandmarks(${JSON.stringify(lmData)});true;`);
       }
     }).catch(() => {});
   }, [route, user]);
@@ -340,7 +327,16 @@ export default function RouteDetailScreen() {
     webviewRef.current?.injectJavaScript(`window.focusPoint(${p.lat},${p.lng});true;`);
   };
 
+  // 地図とスポットのどちらが先に読み込まれても表示し、新規登録後も反映する。
+  const landmarkPins = useMemo(() => JSON.stringify((allLandmarks ?? []).map(
+    ({ id, name, category, lat, lng }) => ({ id, name, category, lat, lng }),
+  )), [allLandmarks]);
+  useEffect(() => {
+    if (initialized.current) webviewRef.current?.injectJavaScript(`window.setLandmarks(${landmarkPins});true;`);
+  }, [landmarkPins]);
+
   const handleLoad = () => {
+    webviewRef.current?.injectJavaScript(`window.setLandmarks(${landmarkPins});true;`);
     initialized.current = true;
     if (photoMarkersRef.current !== '[]') webviewRef.current?.injectJavaScript(`window.setPhotos(${photoMarkersRef.current});true;`);
     if (!route) return; // route未着なら useEffect([route]) が後で送る
@@ -578,7 +574,7 @@ export default function RouteDetailScreen() {
 
       {stopCandidates.length > 0 && (
         <View style={styles.stopBadge}>
-          <Text style={styles.stopBadgeText}>🔵 {stopCandidates.length}か所の未登録スポット候補（ピンをタップ）</Text>
+          <Text style={styles.stopBadgeText}>未登録の候補 {stopCandidates.length}か所（オレンジの＋をタップ）</Text>
         </View>
       )}
 
@@ -587,8 +583,9 @@ export default function RouteDetailScreen() {
           <Text style={styles.routeName} numberOfLines={1}>{route.name}</Text>
           <Text style={{ color: colors.accent, fontSize: 14 }}>✏️</Text>
         </TouchableOpacity>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4, gap: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginBottom: 4, gap: 8 }}>
           <Text style={styles.routeDate}>{formatDate(route.startTime)}</Text>
+          <RouteTags colors={colors} ids={route.tags} index={labelIndex} />
           <TouchableOpacity onPress={handleOpenEditMode} style={{ backgroundColor: colors.tint, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3 }}>
             <Text style={{ color: colors.accent, fontSize: 12 }}>
               {route.mode === 'walk' ? '🚶' : route.mode === 'bicycle' ? '🚲' : '🚗'} 変更
