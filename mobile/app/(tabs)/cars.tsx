@@ -1147,7 +1147,7 @@ const makeStyles = (colors: ScreenColors) => StyleSheet.create({
   logMain: { color: colors.fg, fontSize: 14, fontWeight: '600' },
   logSub: { color: colors.sub, fontSize: 12, marginTop: 1 },
   notFull: { color: colors.warning, fontSize: 10, marginTop: 2 },
-  logDelete: { color: colors.edge, fontSize: 10 },
+  logDelete: { color: colors.sub, fontSize: 12 },
   warnBadge: { backgroundColor: '#bb2939', borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
   warnBadgeText: { color: '#fff', fontSize: 9, fontWeight: '700' },
   // Activity stats cards

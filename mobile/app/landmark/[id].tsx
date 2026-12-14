@@ -435,7 +435,7 @@ const makeStyles = (colors: ScreenColors) => StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   modalCard: { backgroundColor: colors.panel, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 28 },
   modalTitle: { color: colors.fg, fontSize: 18, fontWeight: 'bold', marginBottom: 16 },
-  modalInput: { backgroundColor: colors.edge, color: colors.panel, borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 15 },
+  modalInput: { backgroundColor: colors.field, color: colors.fg, borderWidth: 1, borderColor: colors.edge, borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 15 },
   modalBtn: { backgroundColor: colors.accent, borderRadius: 10, padding: 14, alignItems: 'center', marginBottom: 12 },
   modalBtnText: { color: colors.onAccent, fontWeight: 'bold', fontSize: 16 },
   modalCancel: { color: colors.sub, textAlign: 'center', fontSize: 14 },
