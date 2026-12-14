@@ -224,6 +224,27 @@ test('result: offline or earlier queued recordings never cause false first drive
   }
 });
 
+test('all screens follow the selected skin and independent accent colors', () => {
+  const env = environment();
+  const { defaults, driveTheme } = env.load('utils/driveDisplay.ts');
+  let prefs = { ...defaults, nightTone: 3, dayTone: 5 };
+  const { useScreenStyles } = loadWithExtraMocks(env, 'components/drive/screenTheme.ts', {
+    react: { useMemo: fn => fn() },
+    '../../store/driveStore': { useDriveStore: select => select({ prefs }) },
+  });
+  const render = () => useScreenStyles(c => ({ panel: c.panel, button: c.accent, label: c.onAccent }));
+  const night = render();
+  assert.equal(night.styles.button, driveTheme(prefs).accent);
+  assert.equal(night.styles.panel, night.colors.box);
+  assert.equal(night.styles.label, night.colors.bg);
+  prefs = { ...prefs, day: true };
+  const day = render();
+  assert.equal(day.styles.button, driveTheme(prefs).accent);
+  assert.notEqual(day.styles.button, night.styles.button);
+  assert.equal(day.styles.panel, day.colors.bg);
+  assert.notEqual(day.styles.panel, night.styles.panel);
+});
+
 test('drive display: Night starts mint with instruments on the left, Day has its own color', () => {
   const { readPreferences, driveTheme, defaults } = environment().load('utils/driveDisplay.ts');
   assert.equal(driveTheme(defaults).accent, '#4af2a4');

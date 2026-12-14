@@ -1,3 +1,4 @@
+import { useScreenStyles, type ScreenColors } from '../../src/components/drive/screenTheme';
 import { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
@@ -29,14 +30,14 @@ import { SPOT_CATEGORIES, categorizeByName } from '../../src/utils/spotCategory'
 const htmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const jsSafe = (s: string) => JSON.stringify(htmlEsc(s)).replace(/</g, '\\u003c');
 
-const LANDMARK_MAP_HTML = (lat: number, lng: number, name: string) => `<!DOCTYPE html>
+const LANDMARK_MAP_HTML = (lat: number, lng: number, name: string, colors: ScreenColors) => `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
   <link rel="stylesheet" href="file:///android_asset/leaflet.min.css"/>
   <script src="file:///android_asset/leaflet.min.js"></script>
-  <style>body,html,#map{margin:0;padding:0;width:100%;height:100%;overflow:hidden}.leaflet-control-attribution{font-size:9px}</style>
+  <style>${colors.day ? '' : '.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) saturate(.36) brightness(1.65)}'}body,html,#map{margin:0;padding:0;width:100%;height:100%;overflow:hidden}.leaflet-control-attribution{font-size:9px}</style>
 </head>
 <body>
 <div id="map"></div>
@@ -45,12 +46,13 @@ var map = L.map('map',{zoomControl:false}).setView([${lat},${lng}],15);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
   attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',maxZoom:19
 }).addTo(map);
-L.marker([${lat},${lng}]).addTo(map).bindPopup(${jsSafe(name)});
+L.circleMarker([${lat},${lng}],{radius:8,color:'${colors.bg}',weight:2,fillColor:'${colors.accent}',fillOpacity:1}).addTo(map).bindPopup(${jsSafe(name)});
 </script>
 </body>
 </html>`;
 
 export default function LandmarkDetailScreen() {
+  const { colors, styles } = useScreenStyles(makeStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuthStore();
   const [landmark, setLandmark] = useState<Landmark | null>(null);
@@ -189,7 +191,7 @@ export default function LandmarkDetailScreen() {
     ]);
   };
 
-  if (loading) return <View style={styles.center}><ActivityIndicator color="#4fc3f7" size="large" /></View>;
+  if (loading) return <View style={styles.center}><ActivityIndicator color={colors.accent} size="large" /></View>;
   if (!landmark) return <View style={styles.center}><Text style={styles.err}>見つかりません</Text></View>;
 
   return (
@@ -197,7 +199,7 @@ export default function LandmarkDetailScreen() {
       {/* 地図 */}
       <WebView
         style={styles.map}
-        source={{ html: LANDMARK_MAP_HTML(landmark.lat, landmark.lng, landmark.name) }}
+        source={{ html: LANDMARK_MAP_HTML(landmark.lat, landmark.lng, landmark.name, colors) }}
         scrollEnabled={false}
       />
 
@@ -208,7 +210,7 @@ export default function LandmarkDetailScreen() {
           style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
         >
           <Text style={[styles.name, { flexShrink: 1 }]}>{landmark.name}</Text>
-          <Text style={{ color: '#4fc3f7', fontSize: 15 }}>✏️</Text>
+          <Text style={{ color: colors.accent, fontSize: 15 }}>✏️</Text>
         </TouchableOpacity>
         <Text style={styles.category}>{landmark.category}</Text>
         <Text style={styles.visits}>来訪 {landmark.visitCount}回</Text>
@@ -311,7 +313,7 @@ export default function LandmarkDetailScreen() {
                   <Text style={styles.viewerBtnText}>{album[viewerIndex] === landmark.photos[0] ? '★ カバー' : '☆ カバーにする'}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity disabled={photoBusy} onPress={() => handleDeletePhoto(album[viewerIndex])} style={[styles.viewerBtn, photoBusy && { opacity: 0.4 }]}>
-                  <Text style={[styles.viewerBtnText, { color: '#fca5a5' }]}>🗑 削除</Text>
+                  <Text style={[styles.viewerBtnText, { color: colors.danger }]}>🗑 削除</Text>
                 </TouchableOpacity>
               </View>
             </>
@@ -344,7 +346,7 @@ export default function LandmarkDetailScreen() {
             <TextInput
               style={styles.modalInput}
               placeholder="スポット名"
-              placeholderTextColor="#555"
+              placeholderTextColor={colors.sub}
               value={editName}
               onChangeText={(v) => { setEditName(v); const c = categorizeByName(v); if (c) setEditCategory(c); }}
             />
@@ -355,10 +357,10 @@ export default function LandmarkDetailScreen() {
                   onPress={() => setEditCategory(c)}
                   style={{
                     paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, marginRight: 8,
-                    backgroundColor: editCategory === c ? '#4fc3f7' : '#0f3460',
+                    backgroundColor: editCategory === c ? colors.accent : colors.edge,
                   }}
                 >
-                  <Text style={{ color: editCategory === c ? '#1a1a2e' : '#ccc', fontSize: 13, fontWeight: editCategory === c ? '700' : '400' }}>{c}</Text>
+                  <Text style={{ color: editCategory === c ? colors.onAccent : colors.fg, fontSize: 13, fontWeight: editCategory === c ? '700' : '400' }}>{c}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
@@ -383,7 +385,7 @@ export default function LandmarkDetailScreen() {
             <TextInput
               style={styles.modalInput}
               placeholder="メモ（任意）"
-              placeholderTextColor="#555"
+              placeholderTextColor={colors.sub}
               value={visitNote}
               onChangeText={setVisitNote}
             />
@@ -403,38 +405,38 @@ export default function LandmarkDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#1a1a2e' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#1a1a2e' },
-  err: { color: '#fff' },
+const makeStyles = (colors: ScreenColors) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bg },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg },
+  err: { color: colors.fg },
   map: { height: 200 },
-  header: { padding: 20, borderBottomWidth: 1, borderBottomColor: '#0f3460' },
-  name: { color: '#fff', fontSize: 22, fontWeight: 'bold', marginBottom: 6 },
-  category: { color: '#4fc3f7', fontSize: 13, marginBottom: 8 },
-  visits: { color: '#ff9800', fontSize: 18, fontWeight: 'bold', marginBottom: 4 },
-  lastVisit: { color: '#888', fontSize: 13 },
-  section: { padding: 20, borderBottomWidth: 1, borderBottomColor: '#0f3460' },
+  header: { padding: 20, borderBottomWidth: 1, borderBottomColor: colors.edge },
+  name: { color: colors.fg, fontSize: 22, fontWeight: 'bold', marginBottom: 6 },
+  category: { color: colors.accent, fontSize: 13, marginBottom: 8 },
+  visits: { color: colors.warning, fontSize: 18, fontWeight: 'bold', marginBottom: 4 },
+  lastVisit: { color: colors.sub, fontSize: 13 },
+  section: { padding: 20, borderBottomWidth: 1, borderBottomColor: colors.edge },
   sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  sectionTitle: { color: '#aaa', fontSize: 13, fontWeight: 'bold', textTransform: 'uppercase' },
-  addLink: { color: '#4fc3f7', fontSize: 14 },
-  description: { color: '#ccc', fontSize: 15, lineHeight: 22 },
-  albumDay: { color: '#888', fontSize: 12, marginBottom: 6 },
+  sectionTitle: { color: colors.sub, fontSize: 13, fontWeight: 'bold', textTransform: 'uppercase' },
+  addLink: { color: colors.accent, fontSize: 14 },
+  description: { color: colors.fg, fontSize: 15, lineHeight: 22 },
+  albumDay: { color: colors.sub, fontSize: 12, marginBottom: 6 },
   albumGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  coverBadge: { position: 'absolute', left: 4, top: 4, backgroundColor: 'rgba(0,0,0,0.6)', color: '#ffd54f', fontSize: 10, fontWeight: '700', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
+  coverBadge: { position: 'absolute', left: 4, top: 4, backgroundColor: 'rgba(0,0,0,0.6)', color: colors.warning, fontSize: 10, fontWeight: '700', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
   viewerTop: { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: 48, paddingHorizontal: 18, paddingBottom: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
   viewerBottom: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingBottom: 36, paddingTop: 12, flexDirection: 'row', justifyContent: 'space-around', backgroundColor: 'rgba(0,0,0,0.45)' },
   viewerText: { color: '#fff', fontSize: 14 },
   viewerBtn: { paddingVertical: 10, paddingHorizontal: 18 },
   viewerBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  noData: { color: '#555', fontSize: 14 },
-  visitRow: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#16213e' },
-  visitDate: { color: '#ccc', fontSize: 14, fontWeight: 'bold' },
-  visitNote: { color: '#888', fontSize: 13, marginTop: 2 },
+  noData: { color: colors.sub, fontSize: 14 },
+  visitRow: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.panel },
+  visitDate: { color: colors.fg, fontSize: 14, fontWeight: 'bold' },
+  visitNote: { color: colors.sub, fontSize: 13, marginTop: 2 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
-  modalCard: { backgroundColor: '#16213e', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 28 },
-  modalTitle: { color: '#fff', fontSize: 18, fontWeight: 'bold', marginBottom: 16 },
-  modalInput: { backgroundColor: '#0f3460', color: '#fff', borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 15 },
-  modalBtn: { backgroundColor: '#4fc3f7', borderRadius: 10, padding: 14, alignItems: 'center', marginBottom: 12 },
-  modalBtnText: { color: '#1a1a2e', fontWeight: 'bold', fontSize: 16 },
-  modalCancel: { color: '#888', textAlign: 'center', fontSize: 14 },
+  modalCard: { backgroundColor: colors.panel, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 28 },
+  modalTitle: { color: colors.fg, fontSize: 18, fontWeight: 'bold', marginBottom: 16 },
+  modalInput: { backgroundColor: colors.field, color: colors.fg, borderWidth: 1, borderColor: colors.edge, borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 15 },
+  modalBtn: { backgroundColor: colors.accent, borderRadius: 10, padding: 14, alignItems: 'center', marginBottom: 12 },
+  modalBtnText: { color: colors.onAccent, fontWeight: 'bold', fontSize: 16 },
+  modalCancel: { color: colors.sub, textAlign: 'center', fontSize: 14 },
 });

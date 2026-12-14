@@ -1,3 +1,4 @@
+import { useScreenStyles, type ScreenColors } from '../src/components/drive/screenTheme';
 import { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
@@ -6,6 +7,7 @@ import {
 import { useAuthStore } from '../src/store/authStore';
 
 export default function AuthScreen() {
+  const { colors, styles } = useScreenStyles(makeStyles);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
@@ -43,7 +45,7 @@ export default function AuthScreen() {
         <TextInput
           style={styles.input}
           placeholder="メールアドレス"
-          placeholderTextColor="#888"
+          placeholderTextColor={colors.sub}
           value={email}
           onChangeText={setEmail}
           autoCapitalize="none"
@@ -52,7 +54,7 @@ export default function AuthScreen() {
         <TextInput
           style={styles.input}
           placeholder="パスワード"
-          placeholderTextColor="#888"
+          placeholderTextColor={colors.sub}
           value={password}
           onChangeText={setPassword}
           secureTextEntry
@@ -78,23 +80,23 @@ export default function AuthScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#1a1a2e' },
+const makeStyles = (colors: ScreenColors) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bg },
   inner: { flex: 1, justifyContent: 'center', padding: 32 },
-  title: { fontSize: 28, fontWeight: 'bold', color: '#4fc3f7', textAlign: 'center', marginBottom: 8 },
-  subtitle: { fontSize: 14, color: '#888', textAlign: 'center', marginBottom: 48 },
+  title: { fontSize: 28, fontWeight: 'bold', color: colors.accent, textAlign: 'center', marginBottom: 8 },
+  subtitle: { fontSize: 14, color: colors.sub, textAlign: 'center', marginBottom: 48 },
   input: {
-    backgroundColor: '#16213e',
-    color: '#fff',
+    backgroundColor: colors.panel,
+    color: colors.fg,
     borderRadius: 10,
     padding: 16,
     marginBottom: 16,
     fontSize: 16,
     borderWidth: 1,
-    borderColor: '#0f3460',
+    borderColor: colors.edge,
   },
   button: {
-    backgroundColor: '#4fc3f7',
+    backgroundColor: colors.accent,
     borderRadius: 10,
     padding: 16,
     alignItems: 'center',
@@ -102,6 +104,6 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: '#1a1a2e', fontWeight: 'bold', fontSize: 16 },
-  toggle: { color: '#4fc3f7', textAlign: 'center', fontSize: 14 },
+  buttonText: { color: colors.onAccent, fontWeight: 'bold', fontSize: 16 },
+  toggle: { color: colors.accent, textAlign: 'center', fontSize: 14 },
 });

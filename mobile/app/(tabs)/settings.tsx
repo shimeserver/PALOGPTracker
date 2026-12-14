@@ -1,3 +1,6 @@
+import { Appearance } from '../../src/components/drive/Appearance';
+import { Ionicons } from '@expo/vector-icons';
+import { useScreenStyles, type ScreenColors } from '../../src/components/drive/screenTheme';
 import { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Alert, ScrollView, Modal } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -64,6 +67,8 @@ https://reactnative.dev
 https://github.com/dotintent/react-native-ble-plx`;
 
 export default function SettingsScreen() {
+  const [appearance, setAppearance] = useState(false);
+  const { colors, styles } = useScreenStyles(makeStyles);
   const { user } = useAuthStore();
   const [deleting, setDeleting] = useState(false);
   const [modal, setModal] = useState<'privacy' | 'oss' | null>(null);
@@ -111,7 +116,19 @@ export default function SettingsScreen() {
   const modalContent = modal === 'privacy' ? PRIVACY_POLICY : OSS_LICENSES;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: 20 }}>
+    <ScrollView style={styles.container} contentContainerStyle={{ padding: 16 }}>
+      <Text style={styles.sectionTitle}>外観</Text>
+      <TouchableOpacity style={[styles.card, styles.skin]} onPress={() => setAppearance(true)}>
+        <Ionicons name={colors.day ? 'sunny-outline' : 'moon-outline'} size={22} color={colors.accent} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text style={{ fontSize: 17, fontWeight: '700', color: colors.fg }}>{colors.day ? 'Day' : 'Night'}</Text>
+          <Text style={{ fontSize: 12, color: colors.sub }}>スキンと差し色を変更</Text>
+        </View>
+        <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: colors.accent }} />
+        <Ionicons name="chevron-forward" size={16} color={colors.sub} />
+      </TouchableOpacity>
+      {appearance && <Appearance theme={colors} close={() => setAppearance(false)} />}
+
       <Text style={styles.sectionTitle}>アカウント</Text>
       <View style={styles.card}>
         <Text style={styles.email}>{user?.email}</Text>
@@ -126,11 +143,11 @@ export default function SettingsScreen() {
       <Text style={styles.sectionTitle}>データ管理</Text>
       <View style={styles.card}>
         <TouchableOpacity style={[styles.deleteRow, deleting && { opacity: 0.5 }]} onPress={handleDeleteAllRoutes} disabled={deleting}>
-          <Text style={styles.deleteText}>🗑 全ルートを削除</Text>
+          <Text style={styles.deleteText}>全ルートを削除</Text>
         </TouchableOpacity>
         <View style={styles.divider} />
         <TouchableOpacity style={[styles.deleteRow, deleting && { opacity: 0.5 }]} onPress={handleDeleteAllLandmarks} disabled={deleting}>
-          <Text style={styles.deleteText}>🗑 全スポットを削除</Text>
+          <Text style={styles.deleteText}>全スポットを削除</Text>
         </TouchableOpacity>
         <Text style={styles.note}>削除後にPCからCSVを再インポートすると正しく処理されます</Text>
       </View>
@@ -156,7 +173,7 @@ export default function SettingsScreen() {
       <Text style={styles.copyright}>© 2025 PALOW.{'\n'}PALOGPTracker v{VERSION}</Text>
 
       {/* テキストモーダル */}
-      <Modal visible={!!modal} transparent animationType="slide">
+      <Modal onRequestClose={() => setModal(null)} visible={!!modal} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={[styles.modalCard, { paddingBottom: 24 + insets.bottom }]}>
             <Text style={styles.modalTitle}>{modalTitle}</Text>
@@ -173,27 +190,28 @@ export default function SettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f4f6f9' },
-  sectionTitle: { color: '#9ca3af', fontSize: 11, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 10, marginTop: 8 },
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 24, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 2 },
-  email: { color: '#374151', fontSize: 15, marginBottom: 16 },
-  logoutBtn: { backgroundColor: '#f8f9fa', borderRadius: 8, padding: 12, alignItems: 'center', borderWidth: 1, borderColor: '#e8eaed' },
-  logoutBtnText: { color: '#6b7280', fontSize: 14, fontWeight: '500' },
+const makeStyles = (colors: ScreenColors) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.canvas },
+  skin: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  sectionTitle: { color: colors.accent, fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 10, marginTop: 8 },
+  card: { backgroundColor: colors.panel, borderRadius: 12, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: colors.edge },
+  email: { color: colors.fg, fontSize: 15, marginBottom: 16 },
+  logoutBtn: { backgroundColor: colors.field, borderRadius: 8, padding: 12, alignItems: 'center', borderWidth: 1, borderColor: colors.edge },
+  logoutBtnText: { color: colors.sub, fontSize: 14, fontWeight: '500' },
   deleteRow: { padding: 12 },
-  deleteText: { color: '#ef4444', fontSize: 14, fontWeight: '500' },
-  divider: { height: 1, backgroundColor: '#f3f4f6' },
-  note: { color: '#9ca3af', fontSize: 12, marginTop: 10, lineHeight: 18 },
+  deleteText: { color: colors.danger, fontSize: 14, fontWeight: '500' },
+  divider: { height: 1, backgroundColor: colors.edge },
+  note: { color: colors.sub, fontSize: 12, marginTop: 10, lineHeight: 18 },
   aboutRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12 },
-  aboutLabel: { color: '#374151', fontSize: 14 },
-  aboutValue: { color: '#6b7280', fontSize: 14 },
-  chevron: { color: '#9ca3af', fontSize: 20, lineHeight: 22 },
-  copyright: { color: '#9ca3af', textAlign: 'center', fontSize: 12, lineHeight: 20, marginTop: 8, marginBottom: 32 },
+  aboutLabel: { color: colors.fg, fontSize: 14 },
+  aboutValue: { color: colors.sub, fontSize: 14 },
+  chevron: { color: colors.sub, fontSize: 20, lineHeight: 22 },
+  copyright: { color: colors.sub, textAlign: 'center', fontSize: 12, lineHeight: 20, marginTop: 8, marginBottom: 32 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  modalCard: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 24, maxHeight: '85%' },
-  modalTitle: { fontSize: 17, fontWeight: '700', color: '#1f2937', marginBottom: 16 },
+  modalCard: { backgroundColor: colors.panel, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 24, maxHeight: '85%' },
+  modalTitle: { fontSize: 17, fontWeight: '700', color: colors.fg, marginBottom: 16 },
   modalScroll: { flexGrow: 0 },
-  modalBody: { fontSize: 13, color: '#4b5563', lineHeight: 22 },
-  modalClose: { marginTop: 20, backgroundColor: '#f3f4f6', borderRadius: 10, padding: 14, alignItems: 'center' },
-  modalCloseText: { color: '#374151', fontWeight: '600', fontSize: 15 },
+  modalBody: { fontSize: 13, color: colors.sub, lineHeight: 22 },
+  modalClose: { marginTop: 20, backgroundColor: colors.field, borderRadius: 10, padding: 14, alignItems: 'center' },
+  modalCloseText: { color: colors.fg, fontWeight: '600', fontSize: 15 },
 });

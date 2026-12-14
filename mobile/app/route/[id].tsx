@@ -1,3 +1,4 @@
+import { useScreenStyles, type ScreenColors } from '../../src/components/drive/screenTheme';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DriveResult } from '../../src/components/drive/DriveResult';
 import { visitedSpots } from '../../src/utils/driveResult';
@@ -32,7 +33,7 @@ function formatDuration(startMs: number, endMs: number) {
 
 const CATEGORIES = SPOT_CATEGORIES;
 
-const MAP_HTML = `<!DOCTYPE html>
+const makeMapHtml = (colors: ScreenColors) => `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8"/>
@@ -45,6 +46,7 @@ const MAP_HTML = `<!DOCTYPE html>
     .pin-start{background:#22c55e;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:12px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);white-space:nowrap}
     .pin-end{background:#ef4444;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:12px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);white-space:nowrap}
     .pin-cursor{width:16px;height:16px;background:#4fc3f7;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 3px rgba(79,195,247,0.4)}
+    ${colors.day ? '' : '.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) saturate(.36) brightness(1.65)}'}
     .pin-stop{width:20px;height:20px;background:#3b82f6;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,0.4);cursor:pointer}
     .pin-lm{display:flex;flex-direction:column;align-items:center;cursor:pointer}
     .pin-lm-dot{width:28px;height:28px;background:#f59e0b;border:2.5px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;box-shadow:0 2px 6px rgba(0,0,0,0.3)}
@@ -78,7 +80,7 @@ function makeStopIcon(){ return L.divIcon({html:'<div class="pin-stop"></div>',c
 window.initRoute = function(points) {
   if(!points||points.length===0) return;
   var latlngs = points.map(function(p){return[p.lat,p.lng];});
-  routeLine = L.polyline(latlngs,{color:'#4fc3f7',weight:4,opacity:0.9}).addTo(map);
+  routeLine = L.polyline(latlngs,{color:'${colors.accent}',weight:4,opacity:0.9}).addTo(map);
   map.fitBounds(routeLine.getBounds(),{padding:[40,40]});
   startMarker = L.marker([points[0].lat,points[0].lng],{icon:makeIcon('pin-start')}).addTo(map);
   if(points.length>1){
@@ -178,6 +180,8 @@ window.resetPlayback = function(points) {
 </html>`;
 
 export default function RouteDetailScreen() {
+  const { colors, styles } = useScreenStyles(makeStyles);
+  const mapHtml = useMemo(() => makeMapHtml(colors), [colors]);
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuthStore();
   const webviewRef = useRef<WebView>(null);
@@ -546,7 +550,7 @@ export default function RouteDetailScreen() {
   }, []);
 
   if (loading) {
-    return <View style={styles.center}><ActivityIndicator color="#4fc3f7" size="large" /></View>;
+    return <View style={styles.center}><ActivityIndicator color={colors.accent} size="large" /></View>;
   }
   if (!route) {
     return <View style={styles.center}><Text style={styles.errorText}>ルートが見つかりません</Text></View>;
@@ -558,7 +562,7 @@ export default function RouteDetailScreen() {
     <View style={styles.container}>
       <WebView
         ref={webviewRef}
-        source={{ html: MAP_HTML, baseUrl: 'https://localhost' }}
+        source={{ html: mapHtml, baseUrl: 'https://localhost' }}
         style={styles.map}
         javaScriptEnabled
         domStorageEnabled
@@ -581,17 +585,17 @@ export default function RouteDetailScreen() {
       <View style={styles.panel}>
         <TouchableOpacity onPress={() => { setRenameValue(route.name); setRenameModal(true); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={styles.routeName} numberOfLines={1}>{route.name}</Text>
-          <Text style={{ color: '#4fc3f7', fontSize: 14 }}>✏️</Text>
+          <Text style={{ color: colors.accent, fontSize: 14 }}>✏️</Text>
         </TouchableOpacity>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4, gap: 10 }}>
           <Text style={styles.routeDate}>{formatDate(route.startTime)}</Text>
-          <TouchableOpacity onPress={handleOpenEditMode} style={{ backgroundColor: '#1e3a5f', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3 }}>
-            <Text style={{ color: '#4fc3f7', fontSize: 12 }}>
+          <TouchableOpacity onPress={handleOpenEditMode} style={{ backgroundColor: colors.tint, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3 }}>
+            <Text style={{ color: colors.accent, fontSize: 12 }}>
               {route.mode === 'walk' ? '🚶' : route.mode === 'bicycle' ? '🚲' : '🚗'} 変更
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => { setLoading(true); getRoute(id!).then(r => { setRoute(r); setLoading(false); initialized.current = false; }); }} style={{ backgroundColor: '#1e3a5f', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3 }}>
-            <Text style={{ color: '#4fc3f7', fontSize: 12 }}>🔄</Text>
+          <TouchableOpacity onPress={() => { setLoading(true); getRoute(id!).then(r => { setRoute(r); setLoading(false); initialized.current = false; }); }} style={{ backgroundColor: colors.tint, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3 }}>
+            <Text style={{ color: colors.accent, fontSize: 12 }}>🔄</Text>
           </TouchableOpacity>
         </View>
 
@@ -655,7 +659,7 @@ export default function RouteDetailScreen() {
               <Text style={[styles.segTitle, { flex: 1, marginBottom: 0 }]}>📸 このドライブの写真{routePhotos.length > 0 ? `（${routePhotos.length}枚）` : ''}</Text>
               {mediaGranted === false && (
                 <TouchableOpacity onPress={async () => { const a = await requestMediaAccess().catch(() => 'denied'); setMediaGranted(a !== 'denied'); }}>
-                  <Text style={{ color: '#4fc3f7', fontSize: 12 }}>スマホの写真も表示</Text>
+                  <Text style={{ color: colors.accent, fontSize: 12 }}>スマホの写真も表示</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -724,8 +728,8 @@ export default function RouteDetailScreen() {
             <TouchableOpacity style={[styles.playBtn, { flex: 1, paddingHorizontal: 4 }]} onPress={startPlayback}>
               <Text style={styles.playBtnText}>▶ ルートを再生</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.playBtn, { flex: 1, backgroundColor: '#1e3a5f' }]} onPress={() => setShowResult(true)}>
-              <Text style={[styles.playBtnText, { color: '#4fc3f7' }]}>リザルト</Text>
+            <TouchableOpacity style={[styles.playBtn, { flex: 1, backgroundColor: colors.tint }]} onPress={() => setShowResult(true)}>
+              <Text style={[styles.playBtnText, { color: colors.accent }]}>リザルト</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -745,18 +749,18 @@ export default function RouteDetailScreen() {
             )}
             {nearbyPois.length > 0 && (
               <View style={{ marginBottom: 12 }}>
-                <Text style={{ color: '#9ca3af', fontSize: 11, fontWeight: '600', marginBottom: 6 }}>📍 近くの施設（タップで自動入力）</Text>
-                <View style={{ maxHeight: 130, borderWidth: 1, borderColor: '#f3f4f6', borderRadius: 8 }}>
+                <Text style={{ color: colors.sub, fontSize: 11, fontWeight: '600', marginBottom: 6 }}>📍 近くの施設（タップで自動入力）</Text>
+                <View style={{ maxHeight: 130, borderWidth: 1, borderColor: colors.edge, borderRadius: 8 }}>
                   <ScrollView>
                     {nearbyPois.map((p, i) => (
                       <TouchableOpacity
                         key={`${p.name}-${i}`}
                         onPress={() => { setNewSpotName(p.name); setNewSpotCategory(p.category); }}
-                        style={{ paddingVertical: 8, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: '#f3f4f6', backgroundColor: newSpotName === p.name ? '#eff6ff' : '#fff' }}
+                        style={{ paddingVertical: 8, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: colors.edge, backgroundColor: newSpotName === p.name ? colors.tint : colors.panel }}
                       >
-                        <Text style={{ fontSize: 13, color: '#1f2937' }}>
+                        <Text style={{ fontSize: 13, color: colors.fg }}>
                           {categoryEmoji(p.category)} {p.name}
-                          <Text style={{ color: '#9ca3af', fontSize: 11 }}>  {p.distM}m</Text>
+                          <Text style={{ color: colors.sub, fontSize: 11 }}>  {p.distM}m</Text>
                         </Text>
                       </TouchableOpacity>
                     ))}
@@ -764,7 +768,7 @@ export default function RouteDetailScreen() {
                 </View>
               </View>
             )}
-            <TextInput
+            <TextInput placeholderTextColor={colors.sub}
               style={styles.input}
               placeholder="スポット名"
               value={newSpotName}
@@ -805,14 +809,14 @@ export default function RouteDetailScreen() {
           <ScrollView>
             <View style={[styles.modalCard, { maxHeight: '90%' }]}>
               <Text style={styles.modalTitle}>⛽ 給油記録</Text>
-              <Text style={{ color: '#6b7280', fontSize: 13, marginBottom: 4 }}>{fuelModal?.name}</Text>
-              <Text style={{ color: '#9ca3af', fontSize: 11, marginBottom: 16 }}>
+              <Text style={{ color: colors.sub, fontSize: 13, marginBottom: 4 }}>{fuelModal?.name}</Text>
+              <Text style={{ color: colors.sub, fontSize: 11, marginBottom: 16 }}>
                 🕐 {new Date(fuelTimestamp).toLocaleString('ja-JP')}
               </Text>
               {/* 愛車の選択（複数ある場合や自動特定できない場合に選べる） */}
               {userCars.length > 0 && (
                 <View style={{ marginBottom: 12 }}>
-                  <Text style={{ color: '#6b7280', fontSize: 12, marginBottom: 6 }}>
+                  <Text style={{ color: colors.sub, fontSize: 12, marginBottom: 6 }}>
                     愛車{!fuelCarId ? ' — 選択してください' : ''}
                   </Text>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -820,10 +824,10 @@ export default function RouteDetailScreen() {
                       <TouchableOpacity key={c.id} onPress={() => setFuelCarId(c.id ?? '')}
                         style={{
                           paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1.5,
-                          borderColor: fuelCarId === c.id ? '#16a34a' : '#d1d5db',
-                          backgroundColor: fuelCarId === c.id ? '#dcfce7' : '#fff',
+                          borderColor: fuelCarId === c.id ? colors.success : colors.edge,
+                          backgroundColor: fuelCarId === c.id ? colors.successBg : colors.panel,
                         }}>
-                        <Text style={{ color: fuelCarId === c.id ? '#16a34a' : '#6b7280', fontSize: 13, fontWeight: fuelCarId === c.id ? '700' : '400' }}>
+                        <Text style={{ color: fuelCarId === c.id ? colors.success : colors.sub, fontSize: 13, fontWeight: fuelCarId === c.id ? '700' : '400' }}>
                           🚗 {c.nickname}
                         </Text>
                       </TouchableOpacity>
@@ -833,34 +837,34 @@ export default function RouteDetailScreen() {
               )}
               <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: '#6b7280', fontSize: 12, marginBottom: 4 }}>給油量 (L) *</Text>
-                  <TextInput style={styles.modalInput} placeholder="例: 45.5" placeholderTextColor="#9ca3af"
+                  <Text style={{ color: colors.sub, fontSize: 12, marginBottom: 4 }}>給油量 (L) *</Text>
+                  <TextInput style={styles.modalInput} placeholder="例: 45.5" placeholderTextColor={colors.sub}
                     keyboardType="decimal-pad" value={fuelForm.liters}
                     onChangeText={v => setFuelForm(f => ({ ...f, liters: v }))} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: '#6b7280', fontSize: 12, marginBottom: 4 }}>単価 (円/L)</Text>
-                  <TextInput style={styles.modalInput} placeholder="例: 165" placeholderTextColor="#9ca3af"
+                  <Text style={{ color: colors.sub, fontSize: 12, marginBottom: 4 }}>単価 (円/L)</Text>
+                  <TextInput style={styles.modalInput} placeholder="例: 165" placeholderTextColor={colors.sub}
                     keyboardType="decimal-pad" value={fuelForm.pricePerLiter}
                     onChangeText={v => setFuelForm(f => ({ ...f, pricePerLiter: v }))} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: '#6b7280', fontSize: 12, marginBottom: 4 }}>合計 (円)</Text>
-                  <TextInput style={styles.modalInput} placeholder="例: 7500" placeholderTextColor="#9ca3af"
+                  <Text style={{ color: colors.sub, fontSize: 12, marginBottom: 4 }}>合計 (円)</Text>
+                  <TextInput style={styles.modalInput} placeholder="例: 7500" placeholderTextColor={colors.sub}
                     keyboardType="decimal-pad" value={fuelForm.totalCost}
                     onChangeText={v => setFuelForm(f => ({ ...f, totalCost: v }))} />
                 </View>
               </View>
               <TouchableOpacity onPress={() => setFuelForm(f => ({ ...f, isFull: !f.isFull }))}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                <View style={{ width: 20, height: 20, borderRadius: 4, borderWidth: 2, borderColor: fuelForm.isFull ? '#2563eb' : '#d1d5db', backgroundColor: fuelForm.isFull ? '#2563eb' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                  {fuelForm.isFull && <Text style={{ color: '#fff', fontSize: 12 }}>✓</Text>}
+                <View style={{ width: 20, height: 20, borderRadius: 4, borderWidth: 2, borderColor: fuelForm.isFull ? colors.accent : colors.edge, backgroundColor: fuelForm.isFull ? colors.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                  {fuelForm.isFull && <Text style={{ color: colors.onAccent, fontSize: 12 }}>✓</Text>}
                 </View>
-                <Text style={{ color: '#374151', fontSize: 14 }}>満タン給油</Text>
+                <Text style={{ color: colors.fg, fontSize: 14 }}>満タン給油</Text>
               </TouchableOpacity>
-              <TextInput style={styles.modalInput} placeholder="メモ（任意）" placeholderTextColor="#9ca3af"
+              <TextInput style={styles.modalInput} placeholder="メモ（任意）" placeholderTextColor={colors.sub}
                 value={fuelForm.notes} onChangeText={v => setFuelForm(f => ({ ...f, notes: v }))} />
-              <TouchableOpacity style={[styles.modalButton, { backgroundColor: (!fuelCarId || !fuelForm.liters) ? '#9ca3af' : '#16a34a', marginTop: 16 }]}
+              <TouchableOpacity style={[styles.modalButton, { backgroundColor: (!fuelCarId || !fuelForm.liters) ? colors.sub : colors.accent, marginTop: 16 }]}
                 onPress={handleSaveFuel} disabled={savingFuel || !fuelForm.liters || !fuelCarId}>
                 <Text style={styles.modalButtonText}>{savingFuel ? '保存中...' : !fuelCarId ? '愛車を選択してください' : '⛽ 給油記録を保存'}</Text>
               </TouchableOpacity>
@@ -877,7 +881,7 @@ export default function RouteDetailScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>ルート名を変更</Text>
-            <TextInput
+            <TextInput placeholderTextColor={colors.sub}
               style={styles.input}
               value={renameValue}
               onChangeText={setRenameValue}
@@ -953,59 +957,59 @@ export default function RouteDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#1a1a2e' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#1a1a2e' },
-  errorText: { color: '#fff' },
+const makeStyles = (colors: ScreenColors) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bg },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg },
+  errorText: { color: colors.fg },
   map: { flex: 1 },
-  stopBadge: { backgroundColor: '#1e3a5f', paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#0f3460' },
-  stopBadgeText: { color: '#93c5fd', fontSize: 12 },
-  panel: { backgroundColor: '#16213e', padding: 20, borderTopWidth: 1, borderTopColor: '#0f3460' },
-  routeName: { color: '#fff', fontSize: 18, fontWeight: 'bold', marginBottom: 4 },
-  routeDate: { color: '#888', fontSize: 13 },
+  stopBadge: { backgroundColor: colors.tint, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.edge },
+  stopBadgeText: { color: colors.accent, fontSize: 12 },
+  panel: { backgroundColor: colors.panel, padding: 20, borderTopWidth: 1, borderTopColor: colors.edge },
+  routeName: { color: colors.fg, fontSize: 18, fontWeight: 'bold', marginBottom: 4 },
+  routeDate: { color: colors.sub, fontSize: 13 },
   metrics: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 16 },
-  fuelCostRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', backgroundColor: '#1e3a5f', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginTop: -6, marginBottom: 14 },
-  fuelCostText: { color: '#cbd5e1', fontSize: 13 },
-  fuelCostYen: { color: '#4fc3f7', fontSize: 16, fontWeight: 'bold' },
-  fuelCostSub: { color: '#888', fontSize: 11 },
-  segBox: { backgroundColor: '#16213e', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginTop: -6, marginBottom: 14 },
-  segTitle: { color: '#aaa', fontSize: 12, fontWeight: 'bold', marginBottom: 4 },
-  segLine: { color: '#cbd5e1', fontSize: 13, lineHeight: 20 },
-  segLineBest: { color: '#ffd54f', fontWeight: '700' },
-  photoBox: { backgroundColor: '#16213e', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginTop: -6, marginBottom: 14 },
-  photoThumb: { width: 72, height: 72, borderRadius: 8, backgroundColor: '#0f3460' },
-  photoTime: { color: '#888', fontSize: 10, textAlign: 'center', marginTop: 2 },
+  fuelCostRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', backgroundColor: colors.tint, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginTop: -6, marginBottom: 14 },
+  fuelCostText: { color: colors.sub, fontSize: 13 },
+  fuelCostYen: { color: colors.accent, fontSize: 16, fontWeight: 'bold' },
+  fuelCostSub: { color: colors.sub, fontSize: 11 },
+  segBox: { backgroundColor: colors.panel, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginTop: -6, marginBottom: 14 },
+  segTitle: { color: colors.sub, fontSize: 12, fontWeight: 'bold', marginBottom: 4 },
+  segLine: { color: colors.sub, fontSize: 13, lineHeight: 20 },
+  segLineBest: { color: colors.warning, fontWeight: '700' },
+  photoBox: { backgroundColor: colors.panel, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginTop: -6, marginBottom: 14 },
+  photoThumb: { width: 72, height: 72, borderRadius: 8, backgroundColor: colors.edge },
+  photoTime: { color: colors.sub, fontSize: 10, textAlign: 'center', marginTop: 2 },
   viewerTop: { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: 48, paddingHorizontal: 18, paddingBottom: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
   viewerText: { color: '#fff', fontSize: 14, flexShrink: 1 },
   metric: { alignItems: 'center' },
-  metricVal: { color: '#4fc3f7', fontSize: 22, fontWeight: 'bold' },
-  metricLbl: { color: '#888', fontSize: 11, marginTop: 2 },
-  playBtn: { backgroundColor: '#4fc3f7', borderRadius: 10, padding: 14, alignItems: 'center' },
-  playBtnText: { color: '#1a1a2e', fontWeight: 'bold', fontSize: 16 },
-  stopBtn: { backgroundColor: '#f44336', borderRadius: 10, padding: 12, alignItems: 'center', flex: 1 },
+  metricVal: { color: colors.accent, fontSize: 22, fontWeight: 'bold' },
+  metricLbl: { color: colors.sub, fontSize: 11, marginTop: 2 },
+  playBtn: { backgroundColor: colors.accent, borderRadius: 10, padding: 14, alignItems: 'center' },
+  playBtnText: { color: colors.onAccent, fontWeight: 'bold', fontSize: 16 },
+  stopBtn: { backgroundColor: '#bb2939', borderRadius: 10, padding: 12, alignItems: 'center', flex: 1 },
   stopBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
   playbackRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  playbackInfo: { color: '#4fc3f7', fontSize: 16, fontWeight: 'bold', flex: 1 },
+  playbackInfo: { color: colors.accent, fontSize: 16, fontWeight: 'bold', flex: 1 },
   // モーダル
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalCard: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 24 },
-  modalTitle: { fontSize: 17, fontWeight: '700', color: '#1f2937', marginBottom: 4 },
-  modalSub: { fontSize: 12, color: '#6b7280', marginBottom: 16 },
-  input: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, padding: 12, fontSize: 15, marginBottom: 16 },
-  catLabel: { fontSize: 13, color: '#6b7280', marginBottom: 8 },
+  modalCard: { backgroundColor: colors.panel, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 24 },
+  modalTitle: { fontSize: 17, fontWeight: '700', color: colors.fg, marginBottom: 4 },
+  modalSub: { fontSize: 12, color: colors.sub, marginBottom: 16 },
+  input: { backgroundColor: colors.field, color: colors.fg, borderWidth: 1, borderColor: colors.edge, borderRadius: 10, padding: 12, fontSize: 15, marginBottom: 16 },
+  catLabel: { fontSize: 13, color: colors.sub, marginBottom: 8 },
   catScroll: { marginBottom: 20 },
-  catBtn: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: '#f3f4f6', marginRight: 8, borderWidth: 1, borderColor: '#e5e7eb' },
-  catBtnActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  catBtnText: { fontSize: 13, color: '#374151' },
-  catBtnTextActive: { color: '#fff' },
+  catBtn: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: colors.field, marginRight: 8, borderWidth: 1, borderColor: colors.edge },
+  catBtnActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  catBtnText: { fontSize: 13, color: colors.fg },
+  catBtnTextActive: { color: colors.onAccent },
   modalActions: { flexDirection: 'row', gap: 12 },
-  cancelBtn: { flex: 1, padding: 14, borderRadius: 10, backgroundColor: '#f3f4f6', alignItems: 'center' },
-  cancelBtnText: { color: '#6b7280', fontWeight: '600' },
-  saveBtn: { flex: 1, padding: 14, borderRadius: 10, backgroundColor: '#2563eb', alignItems: 'center' },
-  saveBtnDisabled: { backgroundColor: '#93c5fd' },
-  saveBtnText: { color: '#fff', fontWeight: '700' },
-  modalInput: { borderWidth: 1.5, borderColor: '#e8eaed', borderRadius: 10, padding: 10, fontSize: 14, color: '#1f2937', backgroundColor: '#f9fafb', marginBottom: 0 },
-  modalButton: { padding: 14, borderRadius: 10, alignItems: 'center' as const, backgroundColor: '#2563eb' },
-  modalButtonText: { color: '#fff', fontWeight: '700' as const, fontSize: 15 },
-  modalCancel: { textAlign: 'center' as const, color: '#9ca3af', fontSize: 14, marginTop: 12 },
+  cancelBtn: { flex: 1, padding: 14, borderRadius: 10, backgroundColor: colors.field, alignItems: 'center' },
+  cancelBtnText: { color: colors.sub, fontWeight: '600' },
+  saveBtn: { flex: 1, padding: 14, borderRadius: 10, backgroundColor: colors.accent, alignItems: 'center' },
+  saveBtnDisabled: { opacity: 0.5 },
+  saveBtnText: { color: colors.onAccent, fontWeight: '700' },
+  modalInput: { borderWidth: 1.5, borderColor: colors.edge, borderRadius: 10, padding: 10, fontSize: 14, color: colors.fg, backgroundColor: colors.field, marginBottom: 0 },
+  modalButton: { padding: 14, borderRadius: 10, alignItems: 'center' as const, backgroundColor: colors.accent },
+  modalButtonText: { color: colors.onAccent, fontWeight: '700' as const, fontSize: 15 },
+  modalCancel: { textAlign: 'center' as const, color: colors.sub, fontSize: 14, marginTop: 12 },
 });

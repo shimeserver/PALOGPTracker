@@ -1,3 +1,6 @@
+import { Ionicons } from '@expo/vector-icons';
+import { MetricStrip } from '../../src/components/drive/MetricStrip';
+import { useScreenStyles, type ScreenColors } from '../../src/components/drive/screenTheme';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useUiStore } from '../../src/store/uiStore';
@@ -97,6 +100,7 @@ function useToast() {
 }
 
 export default function CarsScreen() {
+  const { colors, styles } = useScreenStyles(makeStyles);
   const { user } = useAuthStore();
   const { activeCar, setActiveCar, setMaintenanceDue } = useCarStore();
   const { toast, show: showToast } = useToast();
@@ -507,17 +511,19 @@ export default function CarsScreen() {
 
   return (
     <View style={styles.container}>
-      <HelpModal visible={showHelp} onClose={() => setHelpTarget(null)} title="愛車画面の使い方" items={CARS_HELP} />
+      <HelpModal visible={showHelp} onClose={() => setHelpTarget(null)} title="移動手段の使い方" items={CARS_HELP} />
       <ScrollView style={styles.list}>
-        {/* 走行サマリー（コンパクト1行 → タップでプルダウン） */}
-        <TouchableOpacity style={styles.summaryStrip} activeOpacity={0.8} onPress={() => setShowSummary(o => !o)}>
-          <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline' }}>
-            <Text style={styles.summaryText}>🚗 今月 <Text style={styles.summaryStrong}>{carStats.month.km.toFixed(0)}</Text> km</Text>
-            <Text style={styles.summaryTextDim}>  今年 <Text style={styles.summaryStrong}>{carStats.year.km.toFixed(0)}</Text></Text>
-            <Text style={styles.summaryTextDim}>  累計 <Text style={styles.summaryStrong}>{carStats.total.km.toFixed(0)}</Text> km</Text>
-            {thisMonth.fuelCost > 0 && <Text style={styles.summaryTextDim}>  ⛽ ¥{Math.round(thisMonth.fuelCost).toLocaleString()}</Text>}
+        <TouchableOpacity style={styles.summaryStrip} activeOpacity={0.8}
+          accessibilityState={{ expanded: showSummary }} onPress={() => setShowSummary(o => !o)}>
+          <MetricStrip theme={colors} items={[
+            ['今月', carStats.month.km.toFixed(0), 'km'],
+            ['今年', carStats.year.km.toFixed(0), 'km'],
+            ['累計', carStats.total.km.toFixed(0), 'km'],
+          ]} />
+          <View style={styles.summaryFooter}>
+            <Text style={styles.summaryText}>今月の燃料費　¥{Math.round(thisMonth.fuelCost).toLocaleString()}</Text>
+            <Ionicons name={showSummary ? 'chevron-up' : 'chevron-down'} size={16} color={colors.accent} />
           </View>
-          <Text style={styles.summaryBtnText}>📊 {showSummary ? '▲' : '詳細 ▼'}</Text>
         </TouchableOpacity>
 
         {/* プルダウン詳細 */}
@@ -546,7 +552,7 @@ export default function CarsScreen() {
                 <View style={styles.actDetailCell}><Text style={styles.actDetailVal}>{p.liters > 0 ? p.liters.toFixed(1) : '—'}</Text><Text style={styles.actDetailLbl}>L</Text></View>
               </View>
             ))}
-            <View style={[styles.actDetailRow, { borderTopWidth: 1, borderTopColor: '#e5e7eb', marginTop: 4, paddingTop: 8 }]}>
+            <View style={[styles.actDetailRow, { borderTopWidth: 1, borderTopColor: colors.edge, marginTop: 4, paddingTop: 8 }]}>
               <Text style={[styles.actDetailPeriod, { minWidth: 56, fontWeight: '700' }]}>{now.getFullYear()}年累計</Text>
               <View style={styles.actDetailCell}><Text style={styles.actDetailVal}>{thisYear.km.toFixed(0)}</Text><Text style={styles.actDetailLbl}>km</Text></View>
               <View style={styles.actDetailCell}><Text style={styles.actDetailVal}>{thisYear.routes}</Text><Text style={styles.actDetailLbl}>回</Text></View>
@@ -558,13 +564,13 @@ export default function CarsScreen() {
 
         {/* 歩行統計カード */}
         <TouchableOpacity
-          style={[styles.actCard, { borderLeftColor: '#22c55e' }]}
+          style={[styles.actCard, { borderLeftColor: colors.success }]}
           onPress={() => setWalkExpanded(e => !e)}
           activeOpacity={0.85}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: walkExpanded ? 12 : 0 }}>
             <Text style={styles.actCardTitle}>🚶 歩行</Text>
-            <Text style={{ marginLeft: 'auto', color: '#9ca3af', fontSize: 12 }}>{walkExpanded ? '▲' : '▼ 詳細'}</Text>
+            <Text style={{ marginLeft: 'auto', color: colors.sub, fontSize: 12 }}>{walkExpanded ? '▲' : '▼ 詳細'}</Text>
           </View>
           {!walkExpanded ? (
             <View style={styles.actGrid}>
@@ -597,13 +603,13 @@ export default function CarsScreen() {
         {/* 自転車統計カード */}
         {(cars.some(c => c.vehicleType === 'bicycle') || bicycleStats.total.km > 0) && (
           <TouchableOpacity
-            style={[styles.actCard, { borderLeftColor: '#f59e0b' }]}
+            style={[styles.actCard, { borderLeftColor: colors.warning }]}
             onPress={() => setBicycleExpanded(e => !e)}
             activeOpacity={0.85}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: bicycleExpanded ? 12 : 0 }}>
               <Text style={styles.actCardTitle}>🚲 自転車</Text>
-              <Text style={{ marginLeft: 'auto', color: '#9ca3af', fontSize: 12 }}>{bicycleExpanded ? '▲' : '▼ 詳細'}</Text>
+              <Text style={{ marginLeft: 'auto', color: colors.sub, fontSize: 12 }}>{bicycleExpanded ? '▲' : '▼ 詳細'}</Text>
             </View>
             {!bicycleExpanded ? (
               <View style={styles.actGrid}>
@@ -672,7 +678,7 @@ export default function CarsScreen() {
                   {car.photoUrl
                     ? <Image source={{ uri: car.photoUrl }} style={{ width: 52, height: 52, borderRadius: 26 }} cachePolicy="memory-disk" />
                     : <Text style={{ fontSize: 28 }}>{car.vehicleType === 'bicycle' ? '🚲' : '🚗'}</Text>}
-                  <View style={styles.carIconEditBadge}><Text style={{ color: '#fff', fontSize: 8 }}>📷</Text></View>
+                  <View style={styles.carIconEditBadge}><Text style={{ color: colors.onAccent, fontSize: 8 }}>📷</Text></View>
                 </TouchableOpacity>
                 <View style={styles.carInfo}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -743,35 +749,35 @@ export default function CarsScreen() {
                         const carTag = userTags.find(t => t.id === car.tagId);
                         return (
                           <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-                            <Text style={{ fontSize: 11, color: '#9ca3af' }}>統計タグ:</Text>
+                            <Text style={{ fontSize: 11, color: colors.sub }}>統計タグ:</Text>
                             {carTag
                               ? <View style={{ backgroundColor: carTag.color, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 }}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{carTag.name}</Text></View>
-                              : <Text style={{ fontSize: 11, color: '#ef4444' }}>未設定 / 削除済み</Text>
+                              : <Text style={{ fontSize: 11, color: colors.danger }}>未設定 / 削除済み</Text>
                             }
                             <TouchableOpacity
                               onPress={() => setTagPickerCarId(tagPickerCarId === car.id ? null : car.id!)}
-                              style={{ borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 }}
+                              style={{ borderWidth: 1, borderColor: colors.edge, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 }}
                             >
-                              <Text style={{ fontSize: 11, color: '#2563eb' }}>変更</Text>
+                              <Text style={{ fontSize: 11, color: colors.accent }}>変更</Text>
                             </TouchableOpacity>
                             {stats && stats.count === 0 && car.tagId && (
-                              <Text style={{ fontSize: 11, color: '#f59e0b' }}>⚠ ルートが見つかりません</Text>
+                              <Text style={{ fontSize: 11, color: colors.warning }}>⚠ ルートが見つかりません</Text>
                             )}
                           </View>
                         );
                       })()}
                       {/* タグピッカー */}
                       {tagPickerCarId === car.id && (
-                        <View style={{ backgroundColor: '#f8f9fa', borderRadius: 8, padding: 10, marginBottom: 10, borderWidth: 1, borderColor: '#e8eaed' }}>
-                          <Text style={{ fontSize: 11, color: '#6b7280', marginBottom: 8 }}>統計に使うタグを選択:</Text>
+                        <View style={{ backgroundColor: colors.field, borderRadius: 8, padding: 10, marginBottom: 10, borderWidth: 1, borderColor: colors.edge }}>
+                          <Text style={{ fontSize: 11, color: colors.sub, marginBottom: 8 }}>統計に使うタグを選択:</Text>
                           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                             {userTags.map(t => (
                               <TouchableOpacity
                                 key={t.id}
                                 onPress={() => { if (t.id) handleChangeCarTag(car, t.id); }}
-                                style={{ backgroundColor: car.tagId === t.id ? t.color : '#fff', borderWidth: 1, borderColor: t.color, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 }}
+                                style={{ backgroundColor: car.tagId === t.id ? t.color : colors.panel, borderWidth: 1, borderColor: t.color, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 }}
                               >
-                                <Text style={{ color: car.tagId === t.id ? '#fff' : '#374151', fontSize: 12, fontWeight: car.tagId === t.id ? '700' : '400' }}>{t.name}</Text>
+                                <Text style={{ color: car.tagId === t.id ? 'white' : colors.fg, fontSize: 12, fontWeight: car.tagId === t.id ? '700' : '400' }}>{t.name}</Text>
                               </TouchableOpacity>
                             ))}
                           </View>
@@ -795,7 +801,7 @@ export default function CarsScreen() {
                             onBlur={() => handleSaveCarOdometer(car)}
                             onSubmitEditing={() => handleSaveCarOdometer(car)}
                             placeholder="km"
-                            placeholderTextColor="#9ca3af"
+                            placeholderTextColor={colors.sub}
                           />
                         ) : (
                           <TouchableOpacity
@@ -901,13 +907,13 @@ export default function CarsScreen() {
                         const elapsed = elapsedSince(log.timestamp);
                         const due = maintDue(log);
                         const isWarning = due != null;
-                        const dueColor = due ? { color: due.overdue ? '#ef4444' : '#d97706', fontWeight: '700' as const } : undefined;
+                        const dueColor = due ? { color: due.overdue ? colors.danger : colors.warning, fontWeight: '700' as const } : undefined;
                         return (
                           <TouchableOpacity key={log.id} style={[styles.logItem, isWarning ? styles.logItemWarning : undefined]} onPress={() => handleOpenEditMaint(car.id!, log)} onLongPress={() => handleDeleteMaint(car.id!, log)}>
                             <View style={{ flex: 1 }}>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                                 <Text style={styles.logMain}>{label}</Text>
-                                {due && <View style={[styles.warnBadge, !due.overdue && { backgroundColor: '#f59e0b' }]}><Text style={styles.warnBadgeText}>{due.overdue ? '要点検' : 'そろそろ'}</Text></View>}
+                                {due && <View style={[styles.warnBadge, !due.overdue && { backgroundColor: '#925300' }]}><Text style={styles.warnBadgeText}>{due.overdue ? '要点検' : 'そろそろ'}</Text></View>}
                               </View>
                               <Text style={styles.logDate}>{new Date(log.timestamp).toLocaleDateString('ja-JP')}</Text>
                               <Text style={styles.logSub}>経過: {elapsed}</Text>
@@ -978,14 +984,14 @@ export default function CarsScreen() {
                 ? <Image source={{ uri: photoUri }} style={styles.photoPreview} />
                 : <Text style={styles.photoPickerText}>📷 写真を選択（任意）</Text>}
             </TouchableOpacity>
-            <TextInput style={styles.input} placeholder="ニックネーム（必須）" placeholderTextColor="#9ca3af" value={form.nickname} onChangeText={v => setForm(f => ({ ...f, nickname: v }))} />
+            <TextInput style={styles.input} placeholder="ニックネーム（必須）" placeholderTextColor={colors.sub} value={form.nickname} onChangeText={v => setForm(f => ({ ...f, nickname: v }))} />
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TextInput style={[styles.input, { flex: 1 }]} placeholder="メーカー" placeholderTextColor="#9ca3af" value={form.make} onChangeText={v => setForm(f => ({ ...f, make: v }))} />
-              <TextInput style={[styles.input, { flex: 1 }]} placeholder="車種" placeholderTextColor="#9ca3af" value={form.model} onChangeText={v => setForm(f => ({ ...f, model: v }))} />
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="メーカー" placeholderTextColor={colors.sub} value={form.make} onChangeText={v => setForm(f => ({ ...f, make: v }))} />
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="車種" placeholderTextColor={colors.sub} value={form.model} onChangeText={v => setForm(f => ({ ...f, model: v }))} />
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TextInput style={[styles.input, { flex: 1 }]} placeholder="年式" placeholderTextColor="#9ca3af" keyboardType="numeric" value={form.year} onChangeText={v => setForm(f => ({ ...f, year: v }))} />
-              <TextInput style={[styles.input, { flex: 1 }]} placeholder="色" placeholderTextColor="#9ca3af" value={form.color} onChangeText={v => setForm(f => ({ ...f, color: v }))} />
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="年式" placeholderTextColor={colors.sub} keyboardType="numeric" value={form.year} onChangeText={v => setForm(f => ({ ...f, year: v }))} />
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="色" placeholderTextColor={colors.sub} value={form.color} onChangeText={v => setForm(f => ({ ...f, color: v }))} />
             </View>
             <Text style={styles.sectionLabel}>タグカラー（ルート自動タグ付け用）</Text>
             <View style={styles.colorRow}>
@@ -1012,16 +1018,16 @@ export default function CarsScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>⛽ 給油を記録</Text>
-            <TextInput style={styles.input} placeholder="給油量 (L) ※必須" placeholderTextColor="#9ca3af" keyboardType="decimal-pad" value={fuelForm.liters} onChangeText={v => setFuelForm(f => ({ ...f, liters: v }))} />
+            <TextInput style={styles.input} placeholder="給油量 (L) ※必須" placeholderTextColor={colors.sub} keyboardType="decimal-pad" value={fuelForm.liters} onChangeText={v => setFuelForm(f => ({ ...f, liters: v }))} />
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TextInput style={[styles.input, { flex: 1 }]} placeholder="単価 (円/L)" placeholderTextColor="#9ca3af" keyboardType="decimal-pad" value={fuelForm.pricePerLiter} onChangeText={v => setFuelForm(f => ({ ...f, pricePerLiter: v }))} />
-              <TextInput style={[styles.input, { flex: 1 }]} placeholder="合計 (円)" placeholderTextColor="#9ca3af" keyboardType="decimal-pad" value={fuelForm.totalCost} onChangeText={v => setFuelForm(f => ({ ...f, totalCost: v }))} />
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="単価 (円/L)" placeholderTextColor={colors.sub} keyboardType="decimal-pad" value={fuelForm.pricePerLiter} onChangeText={v => setFuelForm(f => ({ ...f, pricePerLiter: v }))} />
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="合計 (円)" placeholderTextColor={colors.sub} keyboardType="decimal-pad" value={fuelForm.totalCost} onChangeText={v => setFuelForm(f => ({ ...f, totalCost: v }))} />
             </View>
             <View style={styles.switchRow}>
               <Text style={styles.switchLabel}>満タン給油（燃費計算に使用）</Text>
-              <Switch value={fuelForm.isFull} onValueChange={v => setFuelForm(f => ({ ...f, isFull: v }))} trackColor={{ true: '#2563eb' }} />
+              <Switch value={fuelForm.isFull} onValueChange={v => setFuelForm(f => ({ ...f, isFull: v }))} trackColor={{ true: colors.accent }} />
             </View>
-            <TextInput style={styles.input} placeholder="メモ（任意）" placeholderTextColor="#9ca3af" value={fuelForm.notes} onChangeText={v => setFuelForm(f => ({ ...f, notes: v }))} />
+            <TextInput style={styles.input} placeholder="メモ（任意）" placeholderTextColor={colors.sub} value={fuelForm.notes} onChangeText={v => setFuelForm(f => ({ ...f, notes: v }))} />
             <TouchableOpacity
               style={[styles.modalButton, (!fuelForm.liters || savingFuel) && { opacity: 0.5 }]}
               onPress={() => showAddFuel && handleSaveFuel(showAddFuel)}
@@ -1057,21 +1063,21 @@ export default function CarsScreen() {
                 ))}
               </View>
               {maintForm.type === 'other' && (
-                <TextInput style={styles.input} placeholder="内容を入力" placeholderTextColor="#9ca3af" value={maintForm.customLabel} onChangeText={v => setMaintForm(f => ({ ...f, customLabel: v }))} />
+                <TextInput style={styles.input} placeholder="内容を入力" placeholderTextColor={colors.sub} value={maintForm.customLabel} onChangeText={v => setMaintForm(f => ({ ...f, customLabel: v }))} />
               )}
               {(maintForm.type === 'oil' || maintForm.type === 'tire') && (
-                <TextInput style={styles.input} placeholder={maintForm.type === 'oil' ? 'オイル銘柄（例: Mobil 5W-30）任意' : 'タイヤ銘柄（例: MICHELIN Pilot Sport）任意'} placeholderTextColor="#9ca3af" value={maintForm.itemType} onChangeText={v => setMaintForm(f => ({ ...f, itemType: v }))} />
+                <TextInput style={styles.input} placeholder={maintForm.type === 'oil' ? 'オイル銘柄（例: Mobil 5W-30）任意' : 'タイヤ銘柄（例: MICHELIN Pilot Sport）任意'} placeholderTextColor={colors.sub} value={maintForm.itemType} onChangeText={v => setMaintForm(f => ({ ...f, itemType: v }))} />
               )}
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <TextInput style={[styles.input, { flex: 1 }]} placeholder="走行距離 (km)" placeholderTextColor="#9ca3af" keyboardType="decimal-pad" value={maintForm.odometerKm} onChangeText={v => setMaintForm(f => ({ ...f, odometerKm: v }))} />
-                <TextInput style={[styles.input, { flex: 1 }]} placeholder="費用 (円)" placeholderTextColor="#9ca3af" keyboardType="decimal-pad" value={maintForm.cost} onChangeText={v => setMaintForm(f => ({ ...f, cost: v }))} />
+                <TextInput style={[styles.input, { flex: 1 }]} placeholder="走行距離 (km)" placeholderTextColor={colors.sub} keyboardType="decimal-pad" value={maintForm.odometerKm} onChangeText={v => setMaintForm(f => ({ ...f, odometerKm: v }))} />
+                <TextInput style={[styles.input, { flex: 1 }]} placeholder="費用 (円)" placeholderTextColor={colors.sub} keyboardType="decimal-pad" value={maintForm.cost} onChangeText={v => setMaintForm(f => ({ ...f, cost: v }))} />
               </View>
               <Text style={styles.switchLabel}>次回目安</Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <TextInput style={[styles.input, { flex: 1 }]} placeholder="○ヶ月後" placeholderTextColor="#9ca3af" keyboardType="number-pad" value={maintForm.nextDueMonths} onChangeText={v => setMaintForm(f => ({ ...f, nextDueMonths: v }))} />
-                <TextInput style={[styles.input, { flex: 1 }]} placeholder="○km後" placeholderTextColor="#9ca3af" keyboardType="decimal-pad" value={maintForm.nextDueKm} onChangeText={v => setMaintForm(f => ({ ...f, nextDueKm: v }))} />
+                <TextInput style={[styles.input, { flex: 1 }]} placeholder="○ヶ月後" placeholderTextColor={colors.sub} keyboardType="number-pad" value={maintForm.nextDueMonths} onChangeText={v => setMaintForm(f => ({ ...f, nextDueMonths: v }))} />
+                <TextInput style={[styles.input, { flex: 1 }]} placeholder="○km後" placeholderTextColor={colors.sub} keyboardType="decimal-pad" value={maintForm.nextDueKm} onChangeText={v => setMaintForm(f => ({ ...f, nextDueKm: v }))} />
               </View>
-              <TextInput style={styles.input} placeholder="メモ（任意）" placeholderTextColor="#9ca3af" value={maintForm.notes} onChangeText={v => setMaintForm(f => ({ ...f, notes: v }))} />
+              <TextInput style={styles.input} placeholder="メモ（任意）" placeholderTextColor={colors.sub} value={maintForm.notes} onChangeText={v => setMaintForm(f => ({ ...f, notes: v }))} />
               <TouchableOpacity
                 style={[styles.modalButton, savingMaint && { opacity: 0.5 }]}
                 onPress={() => showAddMaint && handleSaveMaint(showAddMaint)}
@@ -1090,114 +1096,112 @@ export default function CarsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f4f6f9' },
-  helpBtn: { position: 'absolute', top: 12, right: 16, zIndex: 10, width: 24, height: 24, borderRadius: 12, backgroundColor: '#e5e7eb', justifyContent: 'center', alignItems: 'center' },
-  helpBtnText: { fontSize: 13, color: '#6b7280', fontWeight: '700', lineHeight: 16 },
+const makeStyles = (colors: ScreenColors) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.canvas },
+  helpBtn: { position: 'absolute', top: 12, right: 16, zIndex: 10, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.edge, justifyContent: 'center', alignItems: 'center' },
+  helpBtnText: { fontSize: 13, color: colors.sub, fontWeight: '700', lineHeight: 16 },
   list: { flex: 1 },
-  empty: { color: '#9ca3af', textAlign: 'center', marginTop: 40, fontSize: 14, lineHeight: 22 },
-  carCard: { backgroundColor: '#fff', marginHorizontal: 12, marginTop: 12, borderRadius: 14, overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 2 },
-  carCardActive: { borderLeftWidth: 4, borderLeftColor: '#2563eb' },
+  empty: { color: colors.sub, textAlign: 'center', marginTop: 40, fontSize: 14, lineHeight: 22 },
+  carCard: { backgroundColor: colors.panel, marginHorizontal: 12, marginTop: 12, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: colors.edge },
+  carCardActive: { borderLeftWidth: 4, borderLeftColor: colors.accent },
   carHeader: { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 12 },
-  carIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#f3f4f6', alignItems: 'center', justifyContent: 'center', position: 'relative', borderWidth: 2, borderColor: '#e8eaed', overflow: 'hidden' },
-  carIconEditBadge: { position: 'absolute', bottom: 0, right: 0, backgroundColor: '#2563eb', borderRadius: 8, width: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
+  carIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.field, alignItems: 'center', justifyContent: 'center', position: 'relative', borderWidth: 2, borderColor: colors.edge, overflow: 'hidden' },
+  carIconEditBadge: { position: 'absolute', bottom: 0, right: 0, backgroundColor: colors.accent, borderRadius: 8, width: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
   carInfo: { flex: 1, gap: 3 },
-  carName: { fontSize: 16, fontWeight: '700', color: '#1f2937' },
-  carDetail: { fontSize: 12, color: '#9ca3af' },
-  activeBadge: { backgroundColor: '#22c55e', borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2 },
-  activeBadgeText: { color: '#fff', fontSize: 10, fontWeight: '700' },
-  selectBtn: { backgroundColor: '#f8f9fa', borderWidth: 1, borderColor: '#e8eaed', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, alignItems: 'center' },
-  selectBtnActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  selectBtnText: { color: '#374151', fontSize: 11, fontWeight: '600' },
-  selectBtnTextActive: { color: '#fff' },
-  deleteText: { color: '#ef4444', fontSize: 11, textAlign: 'center', marginTop: 2 },
-  detailPanel: { borderTopWidth: 1, borderTopColor: '#e8eaed' },
-  tabs: { flexDirection: 'row', backgroundColor: '#f8f9fa' },
+  carName: { fontSize: 16, fontWeight: '700', color: colors.fg },
+  carDetail: { fontSize: 12, color: colors.sub },
+  activeBadge: { backgroundColor: colors.accent, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2 },
+  activeBadgeText: { color: colors.onAccent, fontSize: 10, fontWeight: '700' },
+  selectBtn: { backgroundColor: colors.field, borderWidth: 1, borderColor: colors.edge, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, alignItems: 'center' },
+  selectBtnActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  selectBtnText: { color: colors.fg, fontSize: 11, fontWeight: '600' },
+  selectBtnTextActive: { color: colors.onAccent },
+  deleteText: { color: colors.danger, fontSize: 11, textAlign: 'center', marginTop: 2 },
+  detailPanel: { borderTopWidth: 1, borderTopColor: colors.edge },
+  tabs: { flexDirection: 'row', backgroundColor: colors.field },
   tab: { flex: 1, paddingVertical: 10, alignItems: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  tabActive: { borderBottomColor: '#2563eb' },
-  tabText: { fontSize: 12, color: '#6b7280', fontWeight: '500' },
-  tabTextActive: { color: '#2563eb', fontWeight: '700' },
+  tabActive: { borderBottomColor: colors.accent },
+  tabText: { fontSize: 12, color: colors.sub, fontWeight: '500' },
+  tabTextActive: { color: colors.accent, fontWeight: '700' },
   tabContent: { padding: 12 },
   // Stats tab
-  statsDistCard: { backgroundColor: '#eff6ff', borderRadius: 10, padding: 14, marginBottom: 12 },
-  statsDistLabel: { fontSize: 11, color: '#2563eb', fontWeight: '700', letterSpacing: 0.5 },
-  statsDistValue: { fontSize: 24, fontWeight: '800', color: '#1e3a5f', marginTop: 2 },
-  statsDistEdit: { fontSize: 12, color: '#2563eb', fontWeight: '400' },
-  manualBadge: { backgroundColor: '#dbeafe', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  manualBadgeText: { color: '#2563eb', fontSize: 10, fontWeight: '700' },
-  odometerInput: { backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#2563eb', borderRadius: 8, padding: 10, fontSize: 20, fontWeight: '700', color: '#1f2937', marginTop: 4 },
+  statsDistCard: { backgroundColor: colors.tint, borderRadius: 10, padding: 14, marginBottom: 12 },
+  statsDistLabel: { fontSize: 11, color: colors.accent, fontWeight: '700', letterSpacing: 0.5 },
+  statsDistValue: { fontSize: 24, fontWeight: '800', color: colors.fg, marginTop: 2 },
+  statsDistEdit: { fontSize: 12, color: colors.accent, fontWeight: '400' },
+  manualBadge: { backgroundColor: colors.tint, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  manualBadgeText: { color: colors.accent, fontSize: 10, fontWeight: '700' },
+  odometerInput: { backgroundColor: colors.field, borderWidth: 1.5, borderColor: colors.accent, borderRadius: 8, padding: 10, fontSize: 20, fontWeight: '700', color: colors.fg, marginTop: 4 },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
-  statCell: { flex: 1, minWidth: '45%', backgroundColor: '#f8f9fa', borderRadius: 10, padding: 12, alignItems: 'center' },
-  statValue: { fontSize: 20, fontWeight: '800', color: '#1f2937' },
-  statLabel: { fontSize: 10, color: '#9ca3af', marginTop: 2, textAlign: 'center' },
-  refreshBtn: { borderWidth: 1.5, borderColor: '#2563eb', borderStyle: 'dashed', borderRadius: 8, padding: 10, alignItems: 'center', marginTop: 4 },
-  refreshBtnText: { color: '#2563eb', fontSize: 13, fontWeight: '600' },
+  statCell: { flex: 1, minWidth: '45%', backgroundColor: colors.field, borderRadius: 10, padding: 12, alignItems: 'center' },
+  statValue: { fontSize: 20, fontWeight: '800', color: colors.fg },
+  statLabel: { fontSize: 10, color: colors.sub, marginTop: 2, textAlign: 'center' },
+  refreshBtn: { borderWidth: 1.5, borderColor: colors.accent, borderStyle: 'dashed', borderRadius: 8, padding: 10, alignItems: 'center', marginTop: 4 },
+  refreshBtnText: { color: colors.accent, fontSize: 13, fontWeight: '600' },
   // Fuel/Maint tabs
-  addLogBtn: { borderWidth: 1.5, borderColor: '#2563eb', borderStyle: 'dashed', borderRadius: 8, padding: 10, alignItems: 'center', marginBottom: 10 },
-  addLogBtnText: { color: '#2563eb', fontSize: 13, fontWeight: '600' },
-  logItem: { backgroundColor: '#f8f9fa', borderRadius: 8, padding: 12, marginBottom: 8, flexDirection: 'row', alignItems: 'center' },
-  logItemWarning: { backgroundColor: '#fff5f5', borderWidth: 1, borderColor: '#fca5a5' },
-  logDate: { color: '#9ca3af', fontSize: 11, marginBottom: 2 },
-  logMain: { color: '#1f2937', fontSize: 14, fontWeight: '600' },
-  logSub: { color: '#6b7280', fontSize: 12, marginTop: 1 },
-  notFull: { color: '#f59e0b', fontSize: 10, marginTop: 2 },
-  logDelete: { color: '#d1d5db', fontSize: 10 },
-  warnBadge: { backgroundColor: '#ef4444', borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
+  addLogBtn: { borderWidth: 1.5, borderColor: colors.accent, borderStyle: 'dashed', borderRadius: 8, padding: 10, alignItems: 'center', marginBottom: 10 },
+  addLogBtnText: { color: colors.accent, fontSize: 13, fontWeight: '600' },
+  logItem: { backgroundColor: colors.field, borderRadius: 8, padding: 12, marginBottom: 8, flexDirection: 'row', alignItems: 'center' },
+  logItemWarning: { backgroundColor: colors.dangerBg, borderWidth: 1, borderColor: colors.danger },
+  logDate: { color: colors.sub, fontSize: 11, marginBottom: 2 },
+  logMain: { color: colors.fg, fontSize: 14, fontWeight: '600' },
+  logSub: { color: colors.sub, fontSize: 12, marginTop: 1 },
+  notFull: { color: colors.warning, fontSize: 10, marginTop: 2 },
+  logDelete: { color: colors.sub, fontSize: 12 },
+  warnBadge: { backgroundColor: '#bb2939', borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
   warnBadgeText: { color: '#fff', fontSize: 9, fontWeight: '700' },
   // Activity stats cards
-  actCard: { backgroundColor: '#fff', marginHorizontal: 12, marginTop: 12, borderRadius: 14, padding: 14, borderLeftWidth: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 2 },
-  actCardTitle: { fontSize: 14, fontWeight: '700', color: '#1f2937' },
+  actCard: { backgroundColor: colors.panel, marginHorizontal: 12, marginTop: 12, borderRadius: 14, padding: 14, borderLeftWidth: 4, borderWidth: 1, borderColor: colors.edge },
+  actCardTitle: { fontSize: 14, fontWeight: '700', color: colors.fg },
   actGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  actCell: { width: '30%', backgroundColor: '#f8f9fa', borderRadius: 8, padding: 8, alignItems: 'center' },
-  actVal: { fontSize: 16, fontWeight: '800', color: '#1f2937' },
-  actLbl: { fontSize: 9, color: '#9ca3af', marginTop: 2, textAlign: 'center' },
-  actDetailRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' },
-  actDetailPeriod: { width: 36, fontSize: 12, fontWeight: '700', color: '#6b7280' },
+  actCell: { width: '30%', backgroundColor: colors.field, borderRadius: 8, padding: 8, alignItems: 'center' },
+  actVal: { fontSize: 16, fontWeight: '800', color: colors.fg },
+  actLbl: { fontSize: 9, color: colors.sub, marginTop: 2, textAlign: 'center' },
+  actDetailRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.edge },
+  actDetailPeriod: { width: 36, fontSize: 12, fontWeight: '700', color: colors.sub },
   actDetailCell: { flex: 1, alignItems: 'center' },
-  actDetailVal: { fontSize: 15, fontWeight: '800', color: '#1f2937' },
-  actDetailLbl: { fontSize: 9, color: '#9ca3af', marginTop: 1 },
-  effText: { color: '#2563eb', fontWeight: '700', fontSize: 13 },
-  summaryStrip: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, marginBottom: 8, borderWidth: 1, borderColor: '#eef0f2' },
-  summaryText: { fontSize: 13, color: '#374151' },
-  summaryTextDim: { fontSize: 13, color: '#9ca3af' },
-  summaryStrong: { fontWeight: '700', color: '#1f2937' },
-  summaryBtnText: { color: '#2563eb', fontSize: 12, fontWeight: '700' },
-  summaryDropdown: { backgroundColor: '#fff', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, marginBottom: 12, borderWidth: 1, borderColor: '#e8eaed' },
-  summarySection: { fontSize: 11, color: '#6b7280', fontWeight: '700', marginTop: 6, marginBottom: 6 },
+  actDetailVal: { fontSize: 15, fontWeight: '800', color: colors.fg },
+  actDetailLbl: { fontSize: 9, color: colors.sub, marginTop: 1 },
+  effText: { color: colors.accent, fontWeight: '700', fontSize: 13 },
+  summaryStrip: { backgroundColor: colors.bg, paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: 1, borderColor: colors.edge },
+  summaryFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  summaryText: { fontSize: 13, color: colors.fg },
+  summaryDropdown: { backgroundColor: colors.panel, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, marginBottom: 12, borderWidth: 1, borderColor: colors.edge },
+  summarySection: { fontSize: 11, color: colors.sub, fontWeight: '700', marginTop: 6, marginBottom: 6 },
   // Vehicle type selector
-  vtBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1.5, borderColor: '#e8eaed', borderRadius: 10, paddingVertical: 10, backgroundColor: '#f8f9fa' },
-  vtBtnActive: { borderColor: '#2563eb', backgroundColor: '#eff6ff' },
-  vtBtnText: { fontSize: 13, color: '#6b7280', fontWeight: '500' },
-  vtBtnTextActive: { color: '#2563eb', fontWeight: '700' },
+  vtBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1.5, borderColor: colors.edge, borderRadius: 10, paddingVertical: 10, backgroundColor: colors.field },
+  vtBtnActive: { borderColor: colors.accent, backgroundColor: colors.tint },
+  vtBtnText: { fontSize: 13, color: colors.sub, fontWeight: '500' },
+  vtBtnTextActive: { color: colors.accent, fontWeight: '700' },
   // Toast
   toast: { position: 'absolute', bottom: 90, left: 24, right: 24, backgroundColor: 'rgba(31,41,55,0.92)', borderRadius: 12, padding: 14, alignItems: 'center' },
   toastText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   // Footer
-  footer: { padding: 16, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#e8eaed' },
-  addCarBtn: { backgroundColor: '#2563eb', borderRadius: 12, padding: 16, alignItems: 'center' },
-  addCarBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  footer: { padding: 16, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.edge },
+  addCarBtn: { backgroundColor: colors.accent, borderRadius: 12, padding: 16, alignItems: 'center' },
+  addCarBtnText: { color: colors.onAccent, fontSize: 16, fontWeight: '700' },
   // Modals
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: 20 },
-  modalCard: { backgroundColor: '#fff', borderRadius: 16, padding: 24 },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#1f2937', marginBottom: 16 },
-  input: { backgroundColor: '#f8f9fa', color: '#1f2937', borderRadius: 10, padding: 12, marginBottom: 10, fontSize: 14, borderWidth: 1.5, borderColor: '#e8eaed' },
+  modalCard: { backgroundColor: colors.panel, borderRadius: 16, padding: 24 },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: colors.fg, marginBottom: 16 },
+  input: { backgroundColor: colors.field, color: colors.fg, borderRadius: 10, padding: 12, marginBottom: 10, fontSize: 14, borderWidth: 1.5, borderColor: colors.edge },
   switchRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12, gap: 10 },
-  switchLabel: { color: '#374151', fontSize: 13, flex: 1 },
+  switchLabel: { color: colors.fg, fontSize: 13, flex: 1 },
   typeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
-  typeBtn: { borderWidth: 1.5, borderColor: '#e8eaed', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: '#f8f9fa' },
-  typeBtnActive: { borderColor: '#2563eb', backgroundColor: '#eff6ff' },
-  typeBtnText: { color: '#6b7280', fontSize: 12 },
-  typeBtnTextActive: { color: '#2563eb', fontWeight: '700' },
-  modalButton: { backgroundColor: '#2563eb', borderRadius: 10, padding: 14, alignItems: 'center', marginBottom: 12, marginTop: 4 },
-  modalButtonText: { color: '#fff', fontWeight: '700', fontSize: 16 },
-  modalCancel: { color: '#9ca3af', textAlign: 'center', fontSize: 14 },
-  datePickerBtn: { backgroundColor: '#f3f4f6', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 12, alignSelf: 'flex-start' },
-  datePickerBtnText: { fontSize: 14, color: '#1f2937', fontWeight: '600' },
-  sectionLabel: { color: '#9ca3af', fontSize: 11, fontWeight: '600', letterSpacing: 0.5, marginBottom: 8 },
+  typeBtn: { borderWidth: 1.5, borderColor: colors.edge, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: colors.field },
+  typeBtnActive: { borderColor: colors.accent, backgroundColor: colors.tint },
+  typeBtnText: { color: colors.sub, fontSize: 12 },
+  typeBtnTextActive: { color: colors.accent, fontWeight: '700' },
+  modalButton: { backgroundColor: colors.accent, borderRadius: 10, padding: 14, alignItems: 'center', marginBottom: 12, marginTop: 4 },
+  modalButtonText: { color: colors.onAccent, fontWeight: '700', fontSize: 16 },
+  modalCancel: { color: colors.sub, textAlign: 'center', fontSize: 14 },
+  datePickerBtn: { backgroundColor: colors.field, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 12, alignSelf: 'flex-start' },
+  datePickerBtnText: { fontSize: 14, color: colors.fg, fontWeight: '600' },
+  sectionLabel: { color: colors.sub, fontSize: 11, fontWeight: '600', letterSpacing: 0.5, marginBottom: 8 },
   colorRow: { flexDirection: 'row', gap: 10, marginBottom: 14, flexWrap: 'wrap' },
   colorDot: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: 'transparent' },
-  colorDotActive: { borderColor: '#1f2937', transform: [{ scale: 1.15 }] },
-  photoPickerBtn: { backgroundColor: '#f8f9fa', borderWidth: 1.5, borderColor: '#e8eaed', borderRadius: 10, height: 80, alignItems: 'center', justifyContent: 'center', marginBottom: 12, overflow: 'hidden' },
-  photoPickerText: { color: '#6b7280', fontSize: 14 },
+  colorDotActive: { borderColor: colors.fg, transform: [{ scale: 1.15 }] },
+  photoPickerBtn: { backgroundColor: colors.field, borderWidth: 1.5, borderColor: colors.edge, borderRadius: 10, height: 80, alignItems: 'center', justifyContent: 'center', marginBottom: 12, overflow: 'hidden' },
+  photoPickerText: { color: colors.sub, fontSize: 14 },
   photoPreview: { width: '100%', height: '100%' },
 });

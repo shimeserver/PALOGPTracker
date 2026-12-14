@@ -1,8 +1,7 @@
+import { useScreenStyles, type ScreenColors } from '../../src/components/drive/screenTheme';
 import { useState, useEffect } from 'react';
 import { useUiStore } from '../../src/store/uiStore';
 import { Dashboard } from '../../src/components/drive/Dashboard';
-import { useDriveStore } from '../../src/store/driveStore';
-import { driveTheme } from '../../src/utils/driveDisplay';
 import { View, Text, TouchableOpacity, StyleSheet, Alert, TextInput, Modal, ScrollView } from 'react-native';
 import { router } from 'expo-router';
 import HelpModal from '../../src/components/HelpModal';
@@ -28,7 +27,7 @@ const TRACK_HELP = [
   { q: '保存時のルート名は？', a: '停止後にルート名を入力できます。空欄のまま保存すると日付が自動で入ります。' },
   { q: '外部GPS（RaceBox）を使うには？', a: '設定タブの「外部GPSレシーバー」から RaceBox を検索して接続してください。接続中は記録に外部GPSが使われ、途切れると自動でスマホのGPSに戻ります。現在どちらを使っているかは上部に表示されます。' },
   { q: '横置きや配色を変えるには？', a: '横向きで計器と地図が左右に並び、⇄で入れ替えられます。≡でタブを表示できます。太陽・月でDayとNightを切り替え、パレットでそれぞれの差し色を選べます。' },
-  { q: '地図を大きく見るには？', a: '地図右上の拡大ボタンを押してください。地図を動かした後は位置ボタンで全体に戻せます。' },
+  { q: '地図を大きく見るには？', a: '地図右上の拡大ボタンを押してください。記録中は位置ボタンで現在地に追従し、コンパスで端末の向きに地図を回転します。地図を動かすと追従が止まり、全体表示ボタンで軌跡全体に戻れます。' },
   { q: 'ミニマップは？', a: '記録中の軌跡を約1秒ごとに更新します。表示用の軌跡は軽量化していますが、保存データは設定した頻度のまま残します。' },
 ];
 
@@ -42,8 +41,8 @@ function haversine(p1: { lat: number; lng: number }, p2: { lat: number; lng: num
 }
 
 export default function TrackScreen() {
+  const { colors, styles } = useScreenStyles(makeStyles);
   const { isTracking, storageError, isSaving, startTracking, stopTracking, trackingMode, resumeFromRecovery } = useTrackingStore();
-  const theme = driveTheme(useDriveStore(s => s.prefs));
   const { user } = useAuthStore();
   const activeCar = useCarStore(s => s.activeCar);
   const maintenanceDue = useCarStore(s => s.maintenanceDue);
@@ -318,19 +317,19 @@ export default function TrackScreen() {
 
       <Modal visible={showNameModal} transparent animationType="fade" onRequestClose={() => setShowNameModal(false)}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.modalOverlay}>
-          <View style={[styles.modalCard, { backgroundColor: theme.bg }]}>
-            <Text style={[styles.modalTitle, { color: theme.fg }]}>停止して保存</Text>
+          <View style={[styles.modalCard, { backgroundColor: colors.bg }]}>
+            <Text style={[styles.modalTitle, { color: colors.fg }]}>停止して保存</Text>
             <TextInput
-              style={[styles.modalInput, { backgroundColor: theme.box, color: theme.fg }]}
+              style={[styles.modalInput, { backgroundColor: colors.box, color: colors.fg }]}
               accessibilityLabel="ルート名" placeholder="ルート名（空欄なら日付）"
-              placeholderTextColor={theme.sub} value={routeName} onChangeText={setRouteName} autoFocus
+              placeholderTextColor={colors.sub} value={routeName} onChangeText={setRouteName} autoFocus
             />
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <TouchableOpacity style={[styles.modalButton, { backgroundColor: theme.box }]} onPress={() => setShowNameModal(false)}>
-                <Text style={[styles.modalButtonText, { color: theme.fg }]}>キャンセル</Text>
+              <TouchableOpacity style={[styles.modalButton, { backgroundColor: colors.box }]} onPress={() => setShowNameModal(false)}>
+                <Text style={[styles.modalButtonText, { color: colors.fg }]}>キャンセル</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.modalButton, { backgroundColor: theme.accent }]} disabled={isSaving} onPress={handleSave}>
-                <Text style={[styles.modalButtonText, { color: theme.onAccent }]}>保存する</Text>
+              <TouchableOpacity style={[styles.modalButton, { backgroundColor: colors.accent }]} disabled={isSaving} onPress={handleSave}>
+                <Text style={[styles.modalButtonText, { color: colors.onAccent }]}>保存する</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -340,30 +339,30 @@ export default function TrackScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  error: { color: '#b91c1c', backgroundColor: '#fef2f2', padding: 10, borderRadius: 10, marginBottom: 6 },
+const makeStyles = (colors: ScreenColors) => StyleSheet.create({
+  error: { color: colors.danger, backgroundColor: colors.dangerBg, padding: 10, borderRadius: 10, marginBottom: 6 },
   modalOverlay: { flexGrow: 1, backgroundColor: '#0008', justifyContent: 'center', alignItems: 'center', padding: 18 },
   modalCard: { width: '100%', maxWidth: 410, borderRadius: 16, padding: 20, gap: 14 },
   modalTitle: { fontSize: 20, fontWeight: '700' },
   modalInput: { borderRadius: 10, padding: 13, fontSize: 16 },
   modalButton: { flex: 1, borderRadius: 10, padding: 12, alignItems: 'center' },
   modalButtonText: { fontWeight: '700', fontSize: 15 },
-  maintBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fffbeb', borderRadius: 12, padding: 12, marginBottom: 12, borderLeftWidth: 4, borderLeftColor: '#f59e0b' },
-  maintBannerOver: { backgroundColor: '#fef2f2', borderLeftColor: '#ef4444' },
-  maintText: { color: '#92400e', fontWeight: '600', fontSize: 13, flex: 1 },
-  maintTextOver: { color: '#b91c1c' },
-  maintArrow: { color: '#9ca3af', fontSize: 20, marginLeft: 8 },
-  pendingBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#e0f2fe', borderRadius: 12, padding: 12, marginBottom: 12, borderLeftWidth: 4, borderLeftColor: '#0284c7' },
-  pendingText: { color: '#075985', fontWeight: '600', fontSize: 13, flex: 1 },
-  pendingBtn: { backgroundColor: '#0284c7', borderRadius: 8, paddingVertical: 8, paddingHorizontal: 14 },
-  pendingBtnText: { color: '#fff', fontWeight: '700', fontSize: 12 },
-  recoveryBanner: { backgroundColor: '#fef3c7', borderRadius: 12, padding: 14, marginBottom: 12, borderLeftWidth: 4, borderLeftColor: '#f59e0b' },
-  recoveryTitle: { color: '#92400e', fontWeight: '700', fontSize: 14, marginBottom: 2 },
-  recoveryDesc: { color: '#78350f', fontSize: 12, marginBottom: 10 },
+  maintBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.warningBg, borderRadius: 12, padding: 12, marginBottom: 12, borderLeftWidth: 4, borderLeftColor: colors.warning },
+  maintBannerOver: { backgroundColor: colors.dangerBg, borderLeftColor: colors.danger },
+  maintText: { color: colors.warning, fontWeight: '600', fontSize: 13, flex: 1 },
+  maintTextOver: { color: colors.danger },
+  maintArrow: { color: colors.sub, fontSize: 20, marginLeft: 8 },
+  pendingBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.tint, borderRadius: 12, padding: 12, marginBottom: 12, borderLeftWidth: 4, borderLeftColor: colors.accent },
+  pendingText: { color: colors.accent, fontWeight: '600', fontSize: 13, flex: 1 },
+  pendingBtn: { backgroundColor: colors.accent, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 14 },
+  pendingBtnText: { color: colors.onAccent, fontWeight: '700', fontSize: 12 },
+  recoveryBanner: { backgroundColor: colors.warningBg, borderRadius: 12, padding: 14, marginBottom: 12, borderLeftWidth: 4, borderLeftColor: colors.warning },
+  recoveryTitle: { color: colors.warning, fontWeight: '700', fontSize: 14, marginBottom: 2 },
+  recoveryDesc: { color: colors.warning, fontSize: 12, marginBottom: 10 },
   recoveryButtons: { flexDirection: 'row', gap: 8 },
-  recoveryResumeBtn: { flex: 1.4, backgroundColor: '#16a34a', borderRadius: 8, padding: 10, alignItems: 'center' },
-  recoverySaveBtn: { flex: 1, backgroundColor: '#2563eb', borderRadius: 8, padding: 10, alignItems: 'center' },
-  recoverySaveBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  recoveryDiscardBtn: { backgroundColor: '#f3f4f6', borderRadius: 8, padding: 10, paddingHorizontal: 16, alignItems: 'center' },
-  recoveryDiscardBtnText: { color: '#6b7280', fontSize: 13 },
+  recoveryResumeBtn: { flex: 1.4, backgroundColor: colors.accent, borderRadius: 8, padding: 10, alignItems: 'center' },
+  recoverySaveBtn: { flex: 1, backgroundColor: colors.accent, borderRadius: 8, padding: 10, alignItems: 'center' },
+  recoverySaveBtnText: { color: colors.onAccent, fontWeight: '700', fontSize: 13 },
+  recoveryDiscardBtn: { backgroundColor: colors.field, borderRadius: 8, padding: 10, paddingHorizontal: 16, alignItems: 'center' },
+  recoveryDiscardBtnText: { color: colors.sub, fontSize: 13 },
 });
