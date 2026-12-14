@@ -1,3 +1,6 @@
+import { Ionicons } from '@expo/vector-icons';
+import { MetricStrip } from '../../src/components/drive/MetricStrip';
+import { useScreenStyles, type ScreenColors } from '../../src/components/drive/screenTheme';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, TextInput, ScrollView } from 'react-native';
 import { router } from 'expo-router';
@@ -10,7 +13,7 @@ import { useUiStore } from '../../src/store/uiStore';
 
 const ROUTES_HELP = [
   { q: 'ルートの見方は？', a: 'タップすると詳細マップが開きます。長押しで削除できます。' },
-  { q: 'アイコンの意味は？', a: '🚗 車での記録、🚶 徒歩・公共交通での記録です。' },
+  { q: 'アイコンの意味は？', a: '車・自転車・徒歩／公共交通の移動手段を表します。' },
   { q: 'ルート名を変えるには？', a: '詳細画面のルート名の横にある ✏️ をタップすると変更できます。' },
   { q: '絞り込みは？', a: '検索欄で名前検索、その下のチップで車両・年の絞り込みができます。' },
   { q: 'ルートが消えてしまった？', a: '引っ張って更新（プルダウン）してみてください。Firebaseと同期します。' },
@@ -25,6 +28,7 @@ function formatDuration(start: number, end: number): string {
 }
 
 export default function RoutesScreen() {
+  const { colors, styles } = useScreenStyles(makeStyles);
   const { user } = useAuthStore();
   const [routes, setRoutes] = useState<RouteMetadata[]>([]);
   const [loading, setLoading] = useState(true);
@@ -141,6 +145,8 @@ export default function RoutesScreen() {
     ]);
   };
 
+  const distance = useMemo(() => filteredRoutes.reduce((sum, r) => sum + r.totalDistance, 0), [filteredRoutes]);
+
   const renderItem = ({ item }: { item: RouteMetadata }) => (
     <TouchableOpacity
       style={styles.card}
@@ -148,24 +154,23 @@ export default function RoutesScreen() {
       onLongPress={() => handleDelete(item)}
     >
       <View style={styles.cardHeader}>
-        <Text style={styles.modeIcon}>
-          {item.mode === 'walk' ? '🚶' : '🚗'}
-        </Text>
+        <Ionicons name={item.mode === 'walk' ? 'walk-outline' : item.mode === 'bicycle' ? 'bicycle-outline' : 'car-sport-outline'}
+          size={19} color={colors.accent} style={{ marginRight: 8 }} />
         <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
         <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
           {item.source === 'imported' && (
             <Text style={[styles.badge, styles.badgeImported]}>インポート</Text>
           )}
           <TouchableOpacity onPress={() => handleDelete(item)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Text style={styles.deleteIcon}>🗑</Text>
+            <Ionicons name="trash-outline" accessibilityLabel="削除" size={17} color={colors.sub} />
           </TouchableOpacity>
         </View>
       </View>
       <Text style={styles.cardDate}>{formatDate(item.startTime)}</Text>
       <View style={styles.cardMetrics}>
-        <Text style={styles.cardMetric}>📏 {item.totalDistance.toFixed(1)}km</Text>
-        <Text style={styles.cardMetric}>⚡ {item.avgSpeed.toFixed(0)}km/h</Text>
-        <Text style={styles.cardMetric}>⏱ {formatDuration(item.startTime, item.endTime)}</Text>
+        <Text style={styles.distance}>{item.totalDistance.toFixed(1)} <Text style={styles.cardMetric}>km</Text></Text>
+        <Text style={styles.cardMetric}>{formatDuration(item.startTime, item.endTime)}</Text>
+        <Text style={styles.cardMetric}>平均 {item.avgSpeed.toFixed(0)} km/h</Text>
       </View>
     </TouchableOpacity>
   );
@@ -175,16 +180,20 @@ export default function RoutesScreen() {
       <HelpModal visible={showHelp} onClose={() => setHelpTarget(null)} title="ルート画面の使い方" items={ROUTES_HELP} />
       {syncing && (
         <View style={styles.syncBar}>
-          <ActivityIndicator size="small" color="#2563eb" />
+          <ActivityIndicator size="small" color={colors.accent} />
           <Text style={styles.syncText}>同期中...</Text>
         </View>
       )}
       {/* 検索・絞り込み */}
       <View style={styles.filterArea}>
+        <MetricStrip theme={colors} items={[
+          ['走行距離', distance.toLocaleString('ja-JP', { maximumFractionDigits: 1 }), 'km'],
+          ['ルート', filteredRoutes.length.toLocaleString('ja-JP'), '件'],
+        ]} />
         <TextInput
           style={styles.searchInput}
-          placeholder="ルート名で検索..."
-          placeholderTextColor="#9ca3af"
+          placeholder="ルート名で検索"
+          placeholderTextColor={colors.sub}
           value={search}
           onChangeText={setSearch}
         />
@@ -196,7 +205,7 @@ export default function RoutesScreen() {
                 style={[styles.filterChip, carTagFilter === c.tagId && styles.filterChipActive]}
                 onPress={() => setCarTagFilter(carTagFilter === c.tagId ? null : c.tagId!)}
               >
-                <Text style={[styles.filterChipText, carTagFilter === c.tagId && styles.filterChipTextActive]}>🚗 {c.nickname}</Text>
+                <Text style={[styles.filterChipText, carTagFilter === c.tagId && styles.filterChipTextActive]}>{c.nickname}</Text>
               </TouchableOpacity>
             ))}
             {years.map(y => (
@@ -212,7 +221,7 @@ export default function RoutesScreen() {
         )}
       </View>
       {loading ? (
-        <ActivityIndicator color="#2563eb" style={{ marginTop: 64 }} />
+        <ActivityIndicator color={colors.accent} style={{ marginTop: 64 }} />
       ) : (
         <FlatList
           data={filteredRoutes}
@@ -232,31 +241,27 @@ export default function RoutesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f4f6f9' },
-  syncBar: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 6, backgroundColor: '#eff6ff' },
-  syncText: { fontSize: 12, color: '#2563eb' },
-  helpBtn: { position: 'absolute', top: 12, right: 16, zIndex: 10, width: 24, height: 24, borderRadius: 12, backgroundColor: '#e5e7eb', justifyContent: 'center', alignItems: 'center' },
-  helpBtnText: { fontSize: 13, color: '#6b7280', fontWeight: '700', lineHeight: 16 },
-  filterArea: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e8eaed' },
-  searchInput: { backgroundColor: '#f3f4f6', color: '#1f2937', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 14 },
-  filterChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: '#f3f4f6', borderWidth: 1, borderColor: '#e8eaed', marginRight: 8, marginBottom: 6 },
-  filterChipActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  filterChipText: { fontSize: 12, color: '#6b7280', fontWeight: '500' },
-  filterChipTextActive: { color: '#fff', fontWeight: '700' },
+const makeStyles = (colors: ScreenColors) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.canvas },
+  syncBar: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 6, backgroundColor: colors.tint },
+  syncText: { fontSize: 12, color: colors.accent },
+  filterArea: { paddingHorizontal: 16, paddingBottom: 10, backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.edge },
+  searchInput: { backgroundColor: colors.field, color: colors.fg, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 14 },
+  filterChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: colors.field, borderWidth: 1, borderColor: colors.edge, marginRight: 8, marginBottom: 6 },
+  filterChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  filterChipText: { fontSize: 12, color: colors.sub, fontWeight: '500' },
+  filterChipTextActive: { color: colors.onAccent, fontWeight: '700' },
   card: {
-    backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 10,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 2,
-    borderLeftWidth: 3, borderLeftColor: '#2563eb',
+    backgroundColor: colors.panel, borderRadius: 12, padding: 16, marginBottom: 10,
+    borderWidth: 1, borderColor: colors.edge,
   },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  modeIcon: { fontSize: 16, marginRight: 6 },
-  cardName: { color: '#1f2937', fontSize: 15, fontWeight: '600', flex: 1, marginRight: 8 },
-  badge: { backgroundColor: '#f0fdf4', color: '#15803d', fontSize: 11, fontWeight: '500', borderRadius: 4, paddingHorizontal: 8, paddingVertical: 2 },
-  badgeImported: { backgroundColor: '#fff7ed', color: '#c2410c' },
-  deleteIcon: { fontSize: 15, opacity: 0.5 },
-  cardDate: { color: '#9ca3af', fontSize: 12, marginBottom: 8 },
-  cardMetrics: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' },
-  cardMetric: { color: '#6b7280', fontSize: 13 },
-  empty: { color: '#9ca3af', textAlign: 'center', marginTop: 80, lineHeight: 26, fontSize: 15 },
+  cardName: { color: colors.fg, fontSize: 15, fontWeight: '600', flex: 1, marginRight: 8 },
+  badge: { backgroundColor: colors.successBg, color: colors.success, fontSize: 11, fontWeight: '500', borderRadius: 4, paddingHorizontal: 8, paddingVertical: 2 },
+  badgeImported: { backgroundColor: colors.warningBg, color: colors.warning },
+  cardDate: { color: colors.sub, fontSize: 12, marginBottom: 8 },
+  distance: { fontSize: 21, fontWeight: '700', fontVariant: ['tabular-nums'], color: colors.fg },
+  cardMetrics: { flexDirection: 'row', alignItems: 'baseline', gap: 14, flexWrap: 'wrap' },
+  cardMetric: { color: colors.sub, fontSize: 13 },
+  empty: { color: colors.sub, textAlign: 'center', marginTop: 80, lineHeight: 26, fontSize: 15 },
 });

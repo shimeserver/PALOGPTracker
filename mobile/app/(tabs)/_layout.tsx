@@ -13,7 +13,6 @@ import { useAuthStore } from '../../src/store/authStore';
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
 const TABS: { name: string; title: string; icon: IoniconName; activeIcon: IoniconName }[] = [
-  { name: 'map',       title: '地図',   icon: 'map-outline',        activeIcon: 'map' },
   { name: 'track',     title: '記録',   icon: 'radio-button-off',   activeIcon: 'radio-button-on' },
   { name: 'routes',    title: 'ルート', icon: 'list-outline',        activeIcon: 'list' },
   { name: 'landmarks', title: 'スポット',icon: 'location-outline',   activeIcon: 'location' },
@@ -21,14 +20,13 @@ const TABS: { name: string; title: string; icon: IoniconName; activeIcon: Ionico
   { name: 'settings',  title: '設定',   icon: 'settings-outline',    activeIcon: 'settings' },
 ];
 
-const HELP_TABS = new Set(['map', 'routes', 'landmarks', 'cars']);
+const HELP_TABS = new Set(['routes', 'landmarks', 'cars']);
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const { prefs, load, showTabs } = useDriveStore();
+  const { prefs, showTabs } = useDriveStore();
   const theme = driveTheme(prefs);
-  useEffect(() => { void load(); }, [load]);
   const maintenanceWarning = useCarStore(s => s.maintenanceDue.length > 0);
   const refreshMaintenanceDue = useCarStore(s => s.refreshMaintenanceDue);
   const userId = useAuthStore(s => s.user?.uid);
@@ -59,23 +57,24 @@ export default function TabLayout() {
     return () => sub.remove();
   }, [userId, refreshMaintenanceDue]);
   return (
-    <Tabs
+    <Tabs initialRouteName="track"
       screenOptions={({ route }) => ({
         headerShown: route.name !== 'track',
         tabBarStyle: {
           display: route.name === 'track' && width > height && !showTabs ? 'none' : 'flex',
-          backgroundColor: route.name === 'track' ? theme.bg : '#ffffff',
-          borderTopColor: route.name === 'track' ? theme.edge : '#f0f0f0',
+          backgroundColor: theme.bg,
+          borderTopColor: theme.edge,
           borderTopWidth: 1,
           height: 60 + insets.bottom,
           paddingBottom: 8 + insets.bottom,
           paddingTop: 4,
         },
-        tabBarActiveTintColor: route.name === 'track' ? theme.accent : '#2563eb',
-        tabBarInactiveTintColor: route.name === 'track' ? theme.sub : '#9ca3af',
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '500' },
-        headerStyle: { backgroundColor: '#ffffff' },
-        headerTitleStyle: { fontSize: 16, fontWeight: '700', color: '#111827' },
+        tabBarActiveTintColor: theme.accent,
+        tabBarInactiveTintColor: theme.sub,
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+        sceneStyle: { backgroundColor: theme.bg },
+        headerStyle: { backgroundColor: theme.bg },
+        headerTintColor: theme.fg,
         headerShadowVisible: false,
         tabBarIcon: ({ color, focused }) => {
           const tab = TABS.find(t => t.name === route.name);
@@ -97,14 +96,19 @@ export default function TabLayout() {
           name={tab.name}
           options={{
             title: tab.title,
-            headerTitle: tab.title === '地図' ? 'PALOGPTracker' : tab.title,
+            headerTitle: () => (
+              <Text style={{ color: theme.fg, fontWeight: '700', fontSize: 20, letterSpacing: 0.5 }}>
+                <Text style={{ color: theme.accent }}>// </Text>{tab.title}
+              </Text>
+            ),
             ...(HELP_TABS.has(tab.name) ? {
               headerRight: () => (
                 <TouchableOpacity
                   onPress={() => setHelpTarget(tab.name)}
-                  style={{ marginRight: 16, width: 24, height: 24, borderRadius: 12, backgroundColor: '#e5e7eb', justifyContent: 'center', alignItems: 'center' }}
+                  accessibilityLabel={tab.title + 'の使い方'}
+                  style={{ marginRight: 6, width: 44, height: 44, justifyContent: 'center', alignItems: 'center' }}
                 >
-                  <Text style={{ fontSize: 13, color: '#6b7280', fontWeight: '700', lineHeight: 16 }}>?</Text>
+                  <Ionicons name="help-circle-outline" size={24} color={theme.sub} />
                 </TouchableOpacity>
               ),
             } : {}),

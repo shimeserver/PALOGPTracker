@@ -1,3 +1,4 @@
+import { useScreenStyles, type ScreenColors } from './drive/screenTheme';
 import { View, Text, StyleSheet, TouchableOpacity, Switch, ActivityIndicator, Alert } from 'react-native';
 import { useExternalGpsStore, RecordHz, ExternalGpsStatus, isExternalGpsLive } from '../store/externalGpsStore';
 import { useTrackingStore } from '../store/trackingStore';
@@ -15,6 +16,7 @@ const STATUS_LABEL: Record<ExternalGpsStatus, string> = {
 const HZ_OPTIONS: RecordHz[] = [1, 2, 5, 10];
 
 export default function ExternalGpsSettings() {
+  const { colors, styles } = useScreenStyles(makeStyles);
   const s = useExternalGpsStore();
   const isTracking = useTrackingStore(t => t.isTracking);
   const live = isExternalGpsLive(s);
@@ -46,7 +48,7 @@ export default function ExternalGpsSettings() {
                 {s.status === 'connected' && fix && !fix.validFix ? '（測位待ち）' : ''}
               </Text>
             </View>
-            <Switch value={s.enabled} onValueChange={v => s.setEnabled(v)} />
+            <Switch trackColor={{ true: colors.accent }} value={s.enabled} onValueChange={v => s.setEnabled(v)} />
           </View>
 
           {s.status === 'connected' && fix && (
@@ -87,7 +89,7 @@ export default function ExternalGpsSettings() {
       {scanning && (
         <View style={styles.scanBox}>
           <View style={styles.row}>
-            {s.status === 'scanning' && <ActivityIndicator size="small" color="#2563eb" style={{ marginRight: 8 }} />}
+            {s.status === 'scanning' && <ActivityIndicator size="small" color={colors.accent} style={{ marginRight: 8 }} />}
             <Text style={styles.scanTitle}>
               {s.scanResults.length === 0 ? 'RaceBox の電源を入れて近づけてください…' : 'タップして接続'}
             </Text>
@@ -129,6 +131,7 @@ export default function ExternalGpsSettings() {
 }
 
 function Live({ label, value }: { label: string; value: string }) {
+  const { styles } = useScreenStyles(makeStyles);
   return (
     <View style={styles.liveItem}>
       <Text style={styles.liveValue}>{value}</Text>
@@ -137,35 +140,35 @@ function Live({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 24, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 2 },
-  desc: { color: '#6b7280', fontSize: 12, lineHeight: 18, marginBottom: 12 },
+const makeStyles = (colors: ScreenColors) => StyleSheet.create({
+  card: { backgroundColor: colors.panel, borderRadius: 12, padding: 16, marginBottom: 24, borderWidth: 1, borderColor: colors.edge },
+  desc: { color: colors.sub, fontSize: 12, lineHeight: 18, marginBottom: 12 },
   row: { flexDirection: 'row', alignItems: 'center' },
-  deviceName: { color: '#1f2937', fontSize: 15, fontWeight: '600' },
-  status: { color: '#9ca3af', fontSize: 12, marginTop: 2 },
-  ok: { color: '#16a34a', fontWeight: '600' },
-  ng: { color: '#dc2626' },
-  liveBox: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: '#f8fafc', borderRadius: 10, padding: 10, marginTop: 12 },
+  deviceName: { color: colors.fg, fontSize: 15, fontWeight: '600' },
+  status: { color: colors.sub, fontSize: 12, marginTop: 2 },
+  ok: { color: colors.success, fontWeight: '600' },
+  ng: { color: colors.danger },
+  liveBox: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: colors.field, borderRadius: 10, padding: 10, marginTop: 12 },
   liveItem: { alignItems: 'center', flex: 1 },
-  liveValue: { color: '#1f2937', fontSize: 14, fontWeight: '700' },
-  liveLabel: { color: '#9ca3af', fontSize: 10, marginTop: 2 },
-  error: { color: '#dc2626', fontSize: 12, marginVertical: 8 },
+  liveValue: { color: colors.fg, fontSize: 14, fontWeight: '700' },
+  liveLabel: { color: colors.sub, fontSize: 10, marginTop: 2 },
+  error: { color: colors.danger, fontSize: 12, marginVertical: 8 },
   btnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
-  btn: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, backgroundColor: '#f3f4f6' },
-  btnText: { color: '#2563eb', fontSize: 13, fontWeight: '600' },
-  btnDanger: { color: '#dc2626', fontSize: 13, fontWeight: '600' },
-  btnPrimary: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8, backgroundColor: '#2563eb', alignItems: 'center' },
-  btnPrimaryText: { color: '#fff', fontSize: 14, fontWeight: '700' },
-  scanBox: { marginTop: 12, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, padding: 10 },
-  scanTitle: { flex: 1, color: '#6b7280', fontSize: 12 },
-  scanItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#f3f4f6', marginTop: 6 },
-  rssi: { color: '#9ca3af', fontSize: 12 },
-  divider: { height: 1, backgroundColor: '#f3f4f6', marginVertical: 14 },
-  label: { color: '#374151', fontSize: 13, fontWeight: '600', marginBottom: 8 },
+  btn: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, backgroundColor: colors.field },
+  btnText: { color: colors.accent, fontSize: 13, fontWeight: '600' },
+  btnDanger: { color: colors.danger, fontSize: 13, fontWeight: '600' },
+  btnPrimary: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8, backgroundColor: colors.accent, alignItems: 'center' },
+  btnPrimaryText: { color: colors.onAccent, fontSize: 14, fontWeight: '700' },
+  scanBox: { marginTop: 12, borderWidth: 1, borderColor: colors.edge, borderRadius: 10, padding: 10 },
+  scanTitle: { flex: 1, color: colors.sub, fontSize: 12 },
+  scanItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.edge, marginTop: 6 },
+  rssi: { color: colors.sub, fontSize: 12 },
+  divider: { height: 1, backgroundColor: colors.edge, marginVertical: 14 },
+  label: { color: colors.fg, fontSize: 13, fontWeight: '600', marginBottom: 8 },
   segment: { flexDirection: 'row', gap: 6 },
-  segBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, backgroundColor: '#f3f4f6', alignItems: 'center' },
-  segBtnActive: { backgroundColor: '#2563eb' },
-  segText: { color: '#374151', fontSize: 13, fontWeight: '600' },
-  segTextActive: { color: '#fff' },
-  note: { color: '#9ca3af', fontSize: 11, marginTop: 6 },
+  segBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, backgroundColor: colors.field, alignItems: 'center' },
+  segBtnActive: { backgroundColor: colors.accent },
+  segText: { color: colors.fg, fontSize: 13, fontWeight: '600' },
+  segTextActive: { color: colors.onAccent },
+  note: { color: colors.sub, fontSize: 11, marginTop: 6 },
 });

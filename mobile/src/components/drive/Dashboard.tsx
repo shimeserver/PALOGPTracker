@@ -5,7 +5,6 @@ import {
 } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useCarStore } from '../../store/carStore';
 import { useDriveStore } from '../../store/driveStore';
@@ -157,7 +156,6 @@ export function Dashboard({ notices, onStart, onStop, starting }: Props) {
   return (
     <View style={{ flex: 1, backgroundColor: bg, paddingTop: insets.top, paddingLeft: insets.left,
       paddingRight: insets.right, paddingBottom: wide && !showTabs ? insets.bottom : 0 }}>
-      {focused && <StatusBar style={day ? 'dark' : 'light'} />}
       <View style={[s.header, { paddingLeft: gutter, borderColor: edge }]}>
         <TouchableOpacity onPress={() => useUiStore.getState().setHelpTarget('track')} style={s.logo} accessibilityLabel="記録画面の使い方">
           <Text style={[s.brand, { color: fg }]}><Text style={{ color: accent }}>// </Text>PALO</Text>

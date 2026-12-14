@@ -1,5 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
+import * as Location from 'expo-location';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import WebView from 'react-native-webview';
 import { useTrackingStore } from '../../store/trackingStore';
@@ -16,7 +18,8 @@ const source = {
   <link rel="stylesheet" href="file:///android_asset/leaflet.min.css"/>
   <script src="file:///android_asset/leaflet.min.js"></script>
   <style>
-    html,body,#map{margin:0;height:100%;overflow:hidden;background:var(--surface)}
+    html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:var(--surface)}
+    #map{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
     .night .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) saturate(.36) brightness(1.65)}
     .day .leaflet-tile-pane{filter:saturate(.48)}
     .leaflet-bar a{background:var(--surface);color:var(--ink)}
@@ -35,15 +38,34 @@ const source = {
     const candidates=L.layerGroup().addTo(map);
     const start=L.circleMarker([0,0],{radius:4,weight:3,fillOpacity:1});
     const current=L.circleMarker([0,0],{radius:7,color:'#fff',weight:2,fillOpacity:1});
-    let points=[], follow=true;
+    let points=[], follow=true, closeUp=false, bearing=null;
+    const pane=map.getContainer();
+    const attribution=map.attributionControl.getContainer();
+    Object.assign(attribution.style,{position:'absolute',bottom:'0',right:'0',margin:'0'});
+    document.body.appendChild(attribution);
+    window.heading=deg=>{
+      bearing=deg;
+      const size=deg===null?'100%':Math.ceil(Math.hypot(innerWidth,innerHeight))+'px';
+      if(pane.style.width!==size){
+        pane.style.width=pane.style.height=size;
+        map.invalidateSize({animate:false});
+      }
+      const angle=deg===null?0:deg+(screen.orientation?.angle||0);
+      pane.style.transform='translate(-50%,-50%) rotate('+(-angle)+'deg)';
+    };
     function fit(){
       if(!follow || !points.length)return;
-      if(points.length===1)map.setView(points[0],15,{animate:false});
+      if(closeUp)map.setView(points[points.length-1],16,{animate:false});
+      else if(points.length===1)map.setView(points[0],15,{animate:false});
       else map.fitBounds(line.getBounds(),{padding:[26,26],maxZoom:17,animate:false});
     }
-    map.on('dragstart',()=>follow=false);
-    map.getContainer().addEventListener('touchstart',event=>{if(event.touches.length>1)follow=false});
-    window.recenter=()=>{follow=true;fit()};
+    function release(){
+      if(closeUp)window.ReactNativeWebView?.postMessage('free');
+      follow=false;closeUp=false;window.heading(null);
+    }
+    map.on('dragstart',release);
+    pane.addEventListener('touchstart',event=>{if(event.touches.length>1)release()});
+    window.recenter=(near=false)=>{follow=true;closeUp=near;fit()};
     window.setSkin=(day,accent,bg,fg)=>{
       document.body.className=day?'day':'night';
       document.documentElement.style.setProperty('--surface',bg);
@@ -61,11 +83,12 @@ const source = {
     window.updateRoute=coords=>{
       points=coords;
       outline.setLatLngs(coords);line.setLatLngs(coords);
-      if(!coords.length){start.remove();current.remove();follow=true;return}
+      if(!coords.length){start.remove();current.remove();follow=true;closeUp=false;return}
       start.setLatLng(coords[0]).addTo(map);
       current.setLatLng(coords[coords.length-1]).addTo(map);
       fit();
     };
+    window.addEventListener('resize',()=>{if(bearing!==null)window.heading(bearing)});
     new ResizeObserver(()=>{map.invalidateSize({animate:false});fit()}).observe(map.getContainer());
   </script></body></html>`,
 };
@@ -81,6 +104,42 @@ export const DriveMap = memo(function DriveMap({ theme, full, toggle, savedPoint
   const points = useTrackingStore(s => savedPoints ?? s.currentPoints);
   const tracking = useTrackingStore(s => s.isTracking);
   const { day, accent, bg, fg } = theme;
+  const focused = useIsFocused();
+  const live = !savedPoints && tracking && points.length > 0;
+  const [mode, setMode] = useState<'overview' | 'follow' | 'heading' | 'free'>('overview');
+  const center = (next: 'overview' | 'follow' | 'heading') => {
+    setMode(next);
+    ref.current?.injectJavaScript('window.recenter(' + (next !== 'overview') + ');true;');
+  };
+  useEffect(() => {
+    if (!live || !ready) setMode('overview');
+  }, [live, ready]);
+  useEffect(() => {
+    if (mode !== 'heading' || !live || !focused || !ready) return;
+    let active = true;
+    let sub: Location.LocationSubscription | undefined;
+    let last: number | undefined;
+    const view = ref.current;
+    void Location.watchHeadingAsync(h => {
+      const deg = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
+      if (!active || !Number.isFinite(deg) || deg < 0) return;
+      if (last !== undefined && Math.abs(last - deg) < 4) return;
+      last = deg;
+      view?.injectJavaScript('window.heading(' + deg + ');true;');
+    }).then(subscription => {
+      if (active) sub = subscription;
+      else subscription.remove();
+    }).catch(() => {
+      if (!active) return;
+      setMode('follow');
+      Alert.alert('方位を取得できないため、現在地に追従します');
+    });
+    return () => {
+      active = false;
+      sub?.remove();
+      view?.injectJavaScript('window.heading(null);true;');
+    };
+  }, [mode, live, focused, ready]);
   useEffect(() => {
     if (ready) ref.current?.injectJavaScript(
       'window.setSkin(...' + JSON.stringify([day, accent, bg, fg]) + ');true;'
@@ -102,6 +161,7 @@ export const DriveMap = memo(function DriveMap({ theme, full, toggle, savedPoint
         ref={ref} source={source} style={{ flex: 1, backgroundColor: theme.box }}
         javaScriptEnabled allowFileAccess domStorageEnabled
         originWhitelist={['*']} scrollEnabled={false} overScrollMode="never"
+        onMessage={event => { if (event.nativeEvent.data === 'free') setMode('free'); }}
         onLoadStart={() => setReady(false)}
         onLoad={() => setReady(true)}
         onShouldStartLoadWithRequest={request => request.url === 'about:blank' || request.url.startsWith('https://localhost/')}
@@ -119,10 +179,22 @@ export const DriveMap = memo(function DriveMap({ theme, full, toggle, savedPoint
         </TouchableOpacity>
         {!!points.length && (
           <TouchableOpacity accessibilityLabel="軌跡全体を表示" style={[styles.circle, { backgroundColor: bg }]}
-            onPress={() => ref.current?.injectJavaScript('window.recenter();true;')}>
-            <Ionicons name="locate-outline" size={21} color={accent} />
+            onPress={() => center('overview')}>
+            <Ionicons name="scan-outline" size={21} color={fg} />
           </TouchableOpacity>
         )}
+        {live && <>
+          <TouchableOpacity accessibilityLabel="現在地に追従" accessibilityState={{ selected: mode === 'follow' }}
+            style={[styles.circle, { backgroundColor: mode === 'follow' ? accent : bg }]}
+            onPress={() => center(mode === 'follow' ? 'overview' : 'follow')}>
+            <Ionicons name="locate-outline" size={21} color={mode === 'follow' ? theme.onAccent : fg} />
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityLabel="主観モード" accessibilityState={{ selected: mode === 'heading' }}
+            style={[styles.circle, { backgroundColor: mode === 'heading' ? accent : bg }]}
+            onPress={() => center(mode === 'heading' ? 'follow' : 'heading')}>
+            <Ionicons name="compass-outline" size={21} color={mode === 'heading' ? theme.onAccent : fg} />
+          </TouchableOpacity>
+        </>}
       </View>
     </View>
   );
@@ -131,6 +203,6 @@ export const DriveMap = memo(function DriveMap({ theme, full, toggle, savedPoint
 const styles = StyleSheet.create({
   frame: { flex: 1, overflow: 'hidden' },
   wait: { ...StyleSheet.absoluteFillObject, justifyContent: 'center', alignItems: 'center' },
-  buttons: { position: 'absolute', top: 8, right: 8, gap: 6 },
+  buttons: { position: 'absolute', top: 8, right: 8, gap: 6, flexDirection: 'row-reverse', flexWrap: 'wrap', maxWidth: '96%' },
   circle: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', elevation: 3 },
 });

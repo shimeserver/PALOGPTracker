@@ -1,3 +1,4 @@
+import { useScreenStyles, type ScreenColors } from './drive/screenTheme';
 import { useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Modal, FlatList, ActivityIndicator, Linking } from 'react-native';
 import { Image } from 'expo-image';
@@ -43,6 +44,7 @@ interface Props {
 }
 
 export default function PhotoImportModal({ visible, onClose, userId, landmarks, onlySpot, onImported }: Props) {
+  const { colors, styles } = useScreenStyles(makeStyles);
   const [phase, setPhase] = useState<Phase>('start');
   const [range, setRange] = useState<Range>(onlySpot ? 'all' : '1y');
   const [includeSkipped, setIncludeSkipped] = useState(!!onlySpot);
@@ -211,7 +213,7 @@ export default function PhotoImportModal({ visible, onClose, userId, landmarks, 
 
         {phase === 'scanning' && (
           <View style={[styles.body, { alignItems: 'center', justifyContent: 'center', flex: 1 }]}>
-            <ActivityIndicator color="#2563eb" size="large" />
+            <ActivityIndicator color={colors.accent} size="large" />
             <Text style={styles.progressText}>写真を確認中… {progress.checked.toLocaleString()} / {progress.total.toLocaleString()}（{pct}%）</Text>
             {progress.newlyRead > 0 && <Text style={styles.note}>新しく位置を読んだ写真: {progress.newlyRead.toLocaleString()}枚</Text>}
             <View style={styles.bar}><View style={[styles.barFill, { width: `${pct}%` }]} /></View>
@@ -265,7 +267,7 @@ export default function PhotoImportModal({ visible, onClose, userId, landmarks, 
                 }}
               />
               <View style={styles.footer}>
-                <TouchableOpacity style={[styles.primary, { marginTop: 0 }, selectedCount === 0 && { backgroundColor: '#9ca3af' }]} onPress={startUpload}>
+                <TouchableOpacity style={[styles.primary, { marginTop: 0 }, selectedCount === 0 && { backgroundColor: colors.sub }]} onPress={startUpload}>
                   <Text style={styles.primaryText}>
                     {selectedCount > 0 ? `${selectedCount}枚を取り込む（約${Math.max(1, Math.round(selectedCount * EST_MB_PER_PHOTO))}MB）` : '取り込まずに閉じる'}
                   </Text>
@@ -278,7 +280,7 @@ export default function PhotoImportModal({ visible, onClose, userId, landmarks, 
 
         {phase === 'uploading' && (
           <View style={[styles.body, { alignItems: 'center', justifyContent: 'center', flex: 1 }]}>
-            <ActivityIndicator color="#2563eb" size="large" />
+            <ActivityIndicator color={colors.accent} size="large" />
             <Text style={styles.progressText}>アップロード中… {upload.done} / {upload.total}</Text>
             {!!upload.spot && <Text style={styles.note}>{upload.spot}</Text>}
             <Text style={[styles.note, { textAlign: 'center' }]}>終わるまで画面は自動で消えません。{'\n'}他のアプリに切り替えると一時停止し、戻ると続きから再開します。</Text>
@@ -304,43 +306,43 @@ export default function PhotoImportModal({ visible, onClose, userId, landmarks, 
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f4f6f9' },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 52, paddingBottom: 14, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e8eaed' },
-  title: { flex: 1, color: '#1f2937', fontSize: 17, fontWeight: '700' },
-  close: { color: '#9ca3af', fontSize: 20 },
+const makeStyles = (colors: ScreenColors) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.canvas },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 52, paddingBottom: 14, backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.edge },
+  title: { flex: 1, color: colors.fg, fontSize: 17, fontWeight: '700' },
+  close: { color: colors.sub, fontSize: 20 },
   body: { padding: 20 },
-  lead: { color: '#1f2937', fontSize: 15, lineHeight: 23, marginBottom: 18 },
-  label: { color: '#6b7280', fontSize: 13, fontWeight: '600', marginBottom: 8 },
+  lead: { color: colors.fg, fontSize: 15, lineHeight: 23, marginBottom: 18 },
+  label: { color: colors.sub, fontSize: 13, fontWeight: '600', marginBottom: 8 },
   chips: { flexDirection: 'row', gap: 8, marginBottom: 14 },
-  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#e8eaed' },
-  chipOn: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  chipText: { color: '#374151', fontSize: 13 },
-  chipTextOn: { color: '#fff', fontWeight: '700' },
+  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: colors.panel, borderWidth: 1.5, borderColor: colors.edge },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  chipText: { color: colors.fg, fontSize: 13 },
+  chipTextOn: { color: colors.onAccent, fontWeight: '700' },
   optRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14 },
-  box: { width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: '#cbd5e1', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  boxOn: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  boxMark: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  optText: { color: '#374151', fontSize: 13 },
-  note: { color: '#6b7280', fontSize: 12, lineHeight: 18, marginBottom: 12 },
-  error: { color: '#dc2626', fontSize: 13, lineHeight: 19, marginBottom: 8 },
-  link: { color: '#2563eb', fontSize: 13, fontWeight: '600' },
-  primary: { backgroundColor: '#2563eb', borderRadius: 12, padding: 15, alignItems: 'center', marginTop: 12 },
-  primaryText: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  secondary: { marginTop: 20, paddingVertical: 10, paddingHorizontal: 18, borderRadius: 10, borderWidth: 1.5, borderColor: '#cbd5e1', backgroundColor: '#fff' },
-  secondaryText: { color: '#374151', fontSize: 14 },
-  progressText: { color: '#1f2937', fontSize: 15, fontWeight: '600', marginTop: 16, marginBottom: 6 },
-  bar: { width: '80%', height: 6, borderRadius: 3, backgroundColor: '#e5e7eb', overflow: 'hidden', marginTop: 6 },
-  barFill: { height: 6, backgroundColor: '#2563eb' },
-  group: { backgroundColor: '#fff', borderRadius: 12, padding: 12, marginBottom: 12 },
+  box: { width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: colors.edge, backgroundColor: colors.panel, alignItems: 'center', justifyContent: 'center' },
+  boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  boxMark: { color: colors.onAccent, fontSize: 13, fontWeight: '700' },
+  optText: { color: colors.fg, fontSize: 13 },
+  note: { color: colors.sub, fontSize: 12, lineHeight: 18, marginBottom: 12 },
+  error: { color: colors.danger, fontSize: 13, lineHeight: 19, marginBottom: 8 },
+  link: { color: colors.accent, fontSize: 13, fontWeight: '600' },
+  primary: { backgroundColor: colors.accent, borderRadius: 12, padding: 15, alignItems: 'center', marginTop: 12 },
+  primaryText: { color: colors.onAccent, fontSize: 15, fontWeight: '700' },
+  secondary: { marginTop: 20, paddingVertical: 10, paddingHorizontal: 18, borderRadius: 10, borderWidth: 1.5, borderColor: colors.edge, backgroundColor: colors.panel },
+  secondaryText: { color: colors.fg, fontSize: 14 },
+  progressText: { color: colors.fg, fontSize: 15, fontWeight: '600', marginTop: 16, marginBottom: 6 },
+  bar: { width: '80%', height: 6, borderRadius: 3, backgroundColor: colors.edge, overflow: 'hidden', marginTop: 6 },
+  barFill: { height: 6, backgroundColor: colors.accent },
+  group: { backgroundColor: colors.panel, borderRadius: 12, padding: 12, marginBottom: 12 },
   groupHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
-  groupName: { flex: 1, color: '#1f2937', fontSize: 15, fontWeight: '700' },
-  groupCount: { color: '#6b7280', fontSize: 12 },
+  groupName: { flex: 1, color: colors.fg, fontSize: 15, fontWeight: '700' },
+  groupCount: { color: colors.sub, fontSize: 12 },
   thumbWrap: { marginRight: 8, alignItems: 'center' },
-  thumb: { width: 84, height: 84, borderRadius: 8, backgroundColor: '#e5e7eb' },
-  thumbDate: { color: '#9ca3af', fontSize: 10, marginTop: 3 },
-  check: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: '#fff', backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' },
-  checkOn: { backgroundColor: '#2563eb' },
-  checkMark: { color: '#fff', fontSize: 12, fontWeight: '800' },
-  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingBottom: 28, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#e8eaed' },
+  thumb: { width: 84, height: 84, borderRadius: 8, backgroundColor: colors.edge },
+  thumbDate: { color: colors.sub, fontSize: 10, marginTop: 3 },
+  check: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.fg, backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' },
+  checkOn: { backgroundColor: colors.accent },
+  checkMark: { color: colors.onAccent, fontSize: 12, fontWeight: '800' },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingBottom: 28, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.edge },
 });
