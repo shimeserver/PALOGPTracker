@@ -14,9 +14,11 @@ import { flushPendingRoutes, getPendingRouteCount, enqueuePendingRoute, isLegacy
 import { bridgeGaps } from '../../src/utils/gapBridge';
 import { getUserLandmarks } from '../../src/firebase/landmarks';
 import { recordVisit } from '../../src/firebase/landmarks';
-import { detectStops, matchStopsToLandmarks } from '../../src/utils/visitDetection';
+import { detectStops } from '../../src/utils/visitDetection';
 import { checkSegmentsForRoute } from '../../src/firebase/segments';
-import { formatSegmentResult } from '../../src/utils/segmentResults';
+import { DriveResult, ResultData } from '../../src/components/drive/DriveResult';
+import { visitedSpots } from '../../src/utils/driveResult';
+import type { Route } from '../../src/types';
 
 const TRACK_HELP = [
   { q: '記録を開始するには？', a: '「記録開始」ボタンをタップしてください。GPS取得が始まり、移動に合わせてポイントが記録されます。' },
@@ -45,6 +47,7 @@ export default function TrackScreen() {
   const { user } = useAuthStore();
   const activeCar = useCarStore(s => s.activeCar);
   const maintenanceDue = useCarStore(s => s.maintenanceDue);
+  const [result, setResult] = useState<ResultData | null>(null);
   const [starting, setStarting] = useState(false);
   const [showNameModal, setShowNameModal] = useState(false);
   const [routeName, setRouteName] = useState('');
@@ -102,6 +105,36 @@ export default function TrackScreen() {
     } finally { setFlushing(false); }
   };
 
+  // 保存成功と集計の成否は独立。閉じた後も来訪・ベストの更新を1度だけ実行する。
+  const showResult = (route: Route, car?: string) => {
+    const update = (patch: Partial<ResultData>) =>
+      setResult(prev => prev?.route === route ? { ...prev, ...patch } : prev);
+    setResult({ route, car });
+    if (!route.id) setPendingCount(n => n + 1);
+    void checkSegmentsForRoute(route.userId, route.points, route.id)
+      .then(segments => update({ segments })).catch(() => update({ segments: [] }));
+    const stops = detectStops(route.points);
+    if (!stops.length) {
+      update({ spots: { known: [], candidates: [] } });
+    } else if (route.id) {
+      const routeId = route.id;
+      void getUserLandmarks(route.userId).then(landmarks => {
+        const spots = visitedSpots(stops, landmarks, route.startTime, route.endTime);
+        update({ spots });
+        for (const spot of spots.known) {
+          const previous = landmarks.find(l => l.id === spot.id);
+          // 記録中に手動登録したスポットにはすでに初回の来訪がある。
+          if (previous?.lastVisit && previous.lastVisit >= route.startTime && previous.lastVisit <= route.endTime) continue;
+          void recordVisit(spot.id, {
+            landmarkId: spot.id, userId: route.userId, timestamp: spot.visitedAt, routeId,
+          }, previous).catch(() => update({ visitFailed: true }));
+        }
+      }).catch(() => update({ spots: null }));
+    } else {
+      update({ spots: null });
+    }
+  };
+
   const handleSaveRecovery = async () => {
     if (!user || !recovery) return;
     try {
@@ -121,17 +154,15 @@ export default function TrackScreen() {
         totalDistance: totalDist, avgSpeed, maxSpeed,
         points, source: 'recorded' as const, createdAt: Date.now(),
       };
+      let id: string | undefined;
       try {
-        await saveRoute(routeData);
-        Alert.alert('復元完了', `「${name}」として保存しました`);
+        id = await saveRoute(routeData);
       } catch {
-        // オフライン時はキューに退避
         await enqueuePendingRoute(routeData);
-        setPendingCount(c => c + 1);
-        Alert.alert('オフライン保存', '通信できないため端末に保存しました。オンライン時に自動送信されます。');
       }
       await clearRecovery();
       setRecovery(null);
+      showResult({ ...routeData, id });
     } catch {
       Alert.alert('エラー', '復元に失敗しました');
     }
@@ -191,38 +222,10 @@ export default function TrackScreen() {
     try {
       const tagIds = trackingMode === 'car' && activeCar?.tagId ? [activeCar.tagId] : undefined;
       useTrackingStore.getState().backupNow();
-      const savedPoints = useTrackingStore.getState().currentPoints;
-      const id = await stopTracking(user.uid, routeName || undefined, tagIds);
-      // 登録した区間（家→大黒PA 等）を通っていればタイムを出す。自己ベストなら区間に保存
-      const segResults = id ? await checkSegmentsForRoute(user.uid, savedPoints, id === 'queued' ? undefined : id) : [];
-      const segMsg = segResults.length > 0 ? `\n\n⏱ 区間タイム\n${segResults.map(formatSegmentResult).join('\n')}` : '';
-      const segTitle = segResults.some(r => r.isNewBest) ? '🏆 自己ベスト更新！' : null;
-      if (id === 'queued') {
-        setPendingCount(c => c + 1);
-        Alert.alert(segTitle ?? 'オフライン保存', `通信できないため端末に保存しました（${savedPoints.length}ポイント）。\nオンライン時に自動送信されます。${segMsg}`);
-      } else if (id) {
-        // 来訪自動判定（API不使用）
-        if (user) {
-          const stops = detectStops(savedPoints);
-          if (stops.length > 0) {
-            const landmarks = await getUserLandmarks(user.uid).catch(() => []);
-            const { matchedLandmarkIds, unmatchedStops } = matchStopsToLandmarks(stops, landmarks);
-            // 既存スポットに来訪記録
-            await Promise.all(matchedLandmarkIds.map(lmId =>
-              recordVisit(lmId, { landmarkId: lmId, userId: user.uid, timestamp: Date.now(), routeId: id }).catch(() => {})
-            ));
-            // 未登録スポットはroute詳細に渡すためrouteIdで取得できるよう保存済み
-            const visitMsg = matchedLandmarkIds.length > 0 ? `\n📍 ${matchedLandmarkIds.length}か所のスポットに来訪記録` : '';
-            const newPlaceMsg = unmatchedStops.length > 0 ? `\n🔵 ${unmatchedStops.length}か所の未登録スポット候補あり（ルート詳細で確認）` : '';
-            const carMsg = trackingMode === 'car' && activeCar ? `\n🚗 ${activeCar.nickname} でタグ付け` : '';
-            Alert.alert(segTitle ?? '保存完了', `ルートを保存しました（${savedPoints.length}ポイント）${carMsg}${visitMsg}${newPlaceMsg}${segMsg}`);
-          } else {
-            const carMsg = trackingMode === 'car' && activeCar ? `\n🚗 ${activeCar.nickname} でタグ付け` : '';
-            Alert.alert(segTitle ?? '保存完了', `ルートを保存しました（${savedPoints.length}ポイント）${carMsg}${segMsg}`);
-          }
-        }
+      const route = await stopTracking(user.uid, routeName || undefined, tagIds);
+      if (route) {
+        showResult(route, trackingMode === 'car' ? activeCar?.nickname : undefined);
       } else {
-        // id === null: ポイントが2点未満で保存されなかった
         Alert.alert('保存できません', 'GPSポイントが少なすぎて記録を保存できませんでした。');
       }
     } catch (error) {
@@ -304,6 +307,13 @@ export default function TrackScreen() {
   return (
     <>
       <Dashboard notices={notices} onStart={handleStart} onStop={() => setShowNameModal(true)} starting={starting} />
+      {result && result.route.userId === user?.uid && (
+        <DriveResult data={result} onClose={() => setResult(null)}
+          onDetails={result.route.id ? () => {
+            setResult(null);
+            router.push(`/route/${result.route.id}`);
+          } : undefined} />
+      )}
       <HelpModal visible={showHelp} onClose={() => setHelpTarget(null)} title="記録画面の使い方" items={TRACK_HELP} />
 
       <Modal visible={showNameModal} transparent animationType="fade" onRequestClose={() => setShowNameModal(false)}>

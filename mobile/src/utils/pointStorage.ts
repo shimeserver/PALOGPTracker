@@ -12,7 +12,7 @@ const chunkDirectory = () => {
 // Escape the escape character too, so different keys cannot share a filename.
 // '_' always starts an escape, so the encoding is prefix-free: escapeName(key + '/') is a
 // prefix of exactly the chunk files that belong to that key.
-const escapeName = (key: string) => key.replace(/[^a-zA-Z0-9-]/g, char => '_' + char.charCodeAt(0).toString(16) + '_');
+export const escapeName = (key: string) => key.replace(/[^a-zA-Z0-9-]/g, char => '_' + char.charCodeAt(0).toString(16) + '_');
 const chunkPath = (key: string) => chunkDirectory() + escapeName(key) + '.json';
 async function deleteChunks(keys: string[]) {
   for (const key of keys) await FileSystem.deleteAsync(chunkPath(key), { idempotent: true });

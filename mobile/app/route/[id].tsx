@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { DriveResult } from '../../src/components/drive/DriveResult';
+import { visitedSpots } from '../../src/utils/driveResult';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Modal, TextInput, Alert, ScrollView, FlatList, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
@@ -222,6 +224,11 @@ export default function RouteDetailScreen() {
   const [segResults, setSegResults] = useState<SegmentResult[]>([]);
   // このドライブ中に撮った写真（スポットのアルバム＋スマホの写真）
   const [allLandmarks, setAllLandmarks] = useState<Landmark[] | null>(null);
+  const [showResult, setShowResult] = useState(false);
+  const resultSpots = useMemo(() => {
+    if (!showResult || !route || !allLandmarks) return null;
+    return visitedSpots(detectStops(route.points), allLandmarks, route.startTime, route.endTime);
+  }, [showResult, route, allLandmarks]);
   const [mediaGranted, setMediaGranted] = useState<boolean | null>(null);
   const [routePhotos, setRoutePhotos] = useState<RoutePhoto[]>([]);
   const [photoViewer, setPhotoViewer] = useState<number | null>(null);
@@ -474,7 +481,8 @@ export default function RouteDetailScreen() {
     setSaving(true);
     try {
       const now = Date.now();
-      const landmarkId = await saveLandmark({
+      const visitedAt = stopCandidates.find(s => s.lat === addStopModal.lat && s.lng === addStopModal.lng)?.startTime ?? now;
+      const landmark = {
         userId: user.uid,
         name: newSpotName.trim(),
         category: newSpotCategory,
@@ -483,13 +491,15 @@ export default function RouteDetailScreen() {
         description: '',
         photos: [],
         visitCount: 1,
-        firstVisit: now,
-        lastVisit: now,
+        firstVisit: visitedAt,
+        lastVisit: visitedAt,
         createdAt: now,
-      });
+      };
+      const landmarkId = await saveLandmark(landmark);
       // visitsサブコレクションに初回来訪ドキュメントを作成（visitCount:1と一致）
       // recordVisitはincrementするため直接visits追加のみ行う
-      await recordVisitOnly(landmarkId, { landmarkId, userId: user.uid, timestamp: now, routeId: id ?? undefined });
+      await recordVisitOnly(landmarkId, { landmarkId, userId: user.uid, timestamp: visitedAt, routeId: id ?? undefined });
+      setAllLandmarks(previous => [{ ...landmark, id: landmarkId }, ...(previous ?? [])]);
       // 保存済み候補を除去してマップから消す
       const remaining = stopCandidates.filter(s => s.lat !== addStopModal.lat || s.lng !== addStopModal.lng);
       setStopCandidates(remaining);
@@ -710,12 +720,21 @@ export default function RouteDetailScreen() {
             </TouchableOpacity>
           </View>
         ) : (
-          <TouchableOpacity style={styles.playBtn} onPress={startPlayback}>
-            <Text style={styles.playBtnText}>▶ ルートを再生</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <TouchableOpacity style={[styles.playBtn, { flex: 1, paddingHorizontal: 4 }]} onPress={startPlayback}>
+              <Text style={styles.playBtnText}>▶ ルートを再生</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.playBtn, { flex: 1, backgroundColor: '#1e3a5f' }]} onPress={() => setShowResult(true)}>
+              <Text style={[styles.playBtnText, { color: '#4fc3f7' }]}>リザルト</Text>
+            </TouchableOpacity>
+          </View>
         )}
       </View>
 
+      {showResult && (
+        <DriveResult replay onClose={() => setShowResult(false)}
+          data={{ route, spots: resultSpots, segments: segResults, car: userCars.find(c => c.tagId && route.tags?.includes(c.tagId))?.nickname }} />
+      )}
       {/* スポット追加モーダル */}
       <Modal visible={!!addStopModal} transparent animationType="slide">
         <View style={styles.modalOverlay}>

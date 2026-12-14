@@ -5,6 +5,9 @@ import WebView from 'react-native-webview';
 import { useTrackingStore } from '../../store/trackingStore';
 import { mapPreview } from '../../utils/mapPreview';
 import type { DriveTheme } from '../../utils/driveDisplay';
+import type { TrackPoint } from '../../types';
+import type { Discoveries } from '../../utils/driveResult';
+import type { StopCluster } from '../../utils/visitDetection';
 
 const source = {
   baseUrl: 'https://localhost',
@@ -28,6 +31,8 @@ const source = {
     }).addTo(map);
     const outline=L.polyline([],{weight:7}).addTo(map);
     const line=L.polyline([],{weight:4}).addTo(map);
+    const fresh=L.polyline([],{weight:5}).addTo(map);
+    const candidates=L.layerGroup().addTo(map);
     const start=L.circleMarker([0,0],{radius:4,weight:3,fillOpacity:1});
     const current=L.circleMarker([0,0],{radius:7,color:'#fff',weight:2,fillOpacity:1});
     let points=[], follow=true;
@@ -44,7 +49,14 @@ const source = {
       document.documentElement.style.setProperty('--surface',bg);
       document.documentElement.style.setProperty('--ink',fg);
       outline.setStyle({color:bg});line.setStyle({color:accent});
+      fresh.setStyle({color:accent});
       current.setStyle({fillColor:accent});start.setStyle({color:accent,fillColor:bg});
+    };
+    window.setDiscoveries=(paths,stops,base)=>{
+      line.setStyle({color:base});
+      fresh.setLatLngs(paths);
+      candidates.clearLayers();
+      stops.forEach(p=>L.circleMarker(p,{radius:6,color:'#fff',weight:2,fillColor:'#e27715',fillOpacity:1}).addTo(candidates));
     };
     window.updateRoute=coords=>{
       points=coords;
@@ -58,12 +70,15 @@ const source = {
   </script></body></html>`,
 };
 
-export const DriveMap = memo(function DriveMap({ theme, full, toggle }: {
+export const DriveMap = memo(function DriveMap({ theme, full, toggle, savedPoints, discoveries, newStops }: {
   theme: DriveTheme; full: boolean; toggle: () => void;
+  savedPoints?: TrackPoint[];
+  discoveries?: Discoveries;
+  newStops?: StopCluster[];
 }) {
   const ref = useRef<WebView>(null);
   const [ready, setReady] = useState(false);
-  const points = useTrackingStore(s => s.currentPoints);
+  const points = useTrackingStore(s => savedPoints ?? s.currentPoints);
   const tracking = useTrackingStore(s => s.isTracking);
   const { day, accent, bg, fg } = theme;
   useEffect(() => {
@@ -74,6 +89,13 @@ export const DriveMap = memo(function DriveMap({ theme, full, toggle }: {
   useEffect(() => {
     if (ready) ref.current?.injectJavaScript('window.updateRoute(' + JSON.stringify(mapPreview(points)) + ');true;');
   }, [ready, points]);
+  useEffect(() => {
+    if (!ready || !savedPoints) return;
+    const base = discoveries ? (day ? '#657790' : '#9ba8b9') : accent;
+    const pins = newStops?.map(s => [s.lat, s.lng]) ?? [];
+    ref.current?.injectJavaScript('window.setDiscoveries(...' +
+      JSON.stringify([discoveries?.paths ?? [], pins, base]) + ');true;');
+  }, [ready, savedPoints, discoveries, newStops, accent, day]);
   return (
     <View style={[styles.frame, { backgroundColor: theme.box }]}>
       <WebView
@@ -92,7 +114,7 @@ export const DriveMap = memo(function DriveMap({ theme, full, toggle }: {
         </View>
       )}
       <View style={styles.buttons}>
-        <TouchableOpacity accessibilityLabel={full ? '計器に戻る' : '地図を拡大'} onPress={toggle} style={[styles.circle, { backgroundColor: bg }]}>
+        <TouchableOpacity accessibilityLabel={full ? (savedPoints ? 'リザルトに戻る' : '計器に戻る') : '地図を拡大'} onPress={toggle} style={[styles.circle, { backgroundColor: bg }]}>
           <Ionicons name={full ? 'contract-outline' : 'expand-outline'} size={20} color={fg} />
         </TouchableOpacity>
         {!!points.length && (

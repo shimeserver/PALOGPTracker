@@ -1,11 +1,11 @@
 import {
-  collection, getDocs, doc, getDoc, setDoc,
+  collection, getDocs, getDocsFromServer, doc, getDoc, getDocFromServer, setDoc,
   query, where, Timestamp, deleteDoc, orderBy, writeBatch
 } from 'firebase/firestore';
 import { db, auth } from './config';
 import { Route, TrackPoint } from '../../src/types';
 
-export type RouteMetadata = Omit<Route, 'points'>;
+export type RouteMetadata = Omit<Route, 'points'> & { pointCount?: number; updateTime?: string };
 
 // points はルート本体から分離し routes/{id}/pts/{i} に分割保存する（軽量形式）。
 // 本体が軽くなり一覧・統計クエリが高速/低コストになる。読み込みは両形式に対応。
@@ -27,8 +27,9 @@ async function writePointChunks(routeId: string, points: TrackPoint[]): Promise<
   }
 }
 
-async function loadPointChunks(routeId: string): Promise<TrackPoint[]> {
-  const snap = await getDocs(query(collection(db, 'routes', routeId, 'pts'), orderBy('i')));
+async function loadPointChunks(routeId: string, serverOnly: boolean): Promise<TrackPoint[]> {
+  const chunks = query(collection(db, 'routes', routeId, 'pts'), orderBy('i'));
+  const snap = serverOnly ? await getDocsFromServer(chunks) : await getDocs(chunks);
   return snap.docs.flatMap(d => (d.data().points ?? []) as TrackPoint[]);
 }
 
@@ -99,7 +100,7 @@ async function _fetchRoutesMetadata(userId: string, since: number | null): Promi
 
   const selectFields = [
     'userId', 'name', 'tags', 'startTime', 'endTime',
-    'totalDistance', 'avgSpeed', 'maxSpeed', 'source', 'mode', 'createdAt',
+    'totalDistance', 'avgSpeed', 'maxSpeed', 'source', 'mode', 'createdAt', 'pointCount',
   ].map(f => ({ fieldPath: f }));
 
   const userFilter = {
@@ -142,13 +143,13 @@ async function _fetchRoutesMetadata(userId: string, since: number | null): Promi
   });
 
   if (!res.ok) throw new Error(`Firestore REST error: ${res.status}`);
-  const results: Array<{ document?: { name: string; fields: Record<string, Record<string, unknown>> } }> = await res.json();
+  const results: Array<{ document?: { name: string; updateTime?: string; fields: Record<string, Record<string, unknown>> } }> = await res.json();
 
   return results
     .filter(r => r.document)
     .map(r => {
       const id = r.document!.name.split('/').pop()!;
-      const parsed: Record<string, unknown> = { id };
+      const parsed: Record<string, unknown> = { id, updateTime: r.document!.updateTime };
       for (const [k, v] of Object.entries(r.document!.fields)) {
         parsed[k] = parseFirestoreValue(v);
       }
@@ -176,13 +177,14 @@ export async function getUserRoutes(userId: string): Promise<Route[]> {
 }
 
 // ルート1件取得（旧形式=本体内蔵 / 軽量形式=ptsチャンク の両対応）
-export async function getRoute(routeId: string): Promise<Route | null> {
-  const snap = await getDoc(doc(db, 'routes', routeId));
+export async function getRoute(routeId: string, { serverOnly = false } = {}): Promise<Route | null> {
+  const ref = doc(db, 'routes', routeId);
+  const snap = serverOnly ? await getDocFromServer(ref) : await getDoc(ref);
   if (!snap.exists()) return null;
   const data = snap.data();
   const points = Array.isArray(data.points) && data.points.length > 0
     ? data.points
-    : await loadPointChunks(routeId);
+    : await loadPointChunks(routeId, serverOnly);
   return {
     id: snap.id,
     ...data,
