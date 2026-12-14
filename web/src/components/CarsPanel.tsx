@@ -681,8 +681,8 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
           {loading && <p style={{ color: 'var(--sub)', textAlign: 'center', marginTop: 32, fontSize: 14 }}>読み込み中...</p>}
 
           {routes.length > 0 && (
-            <div style={{ position: 'relative', borderBottom: '1px solid #eef0f2' }}>
-              <div onClick={() => setShowSummary(o => !o)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 18px', flexWrap: 'wrap', background: showSummary ? '#f2f6ff' : '#fafbfc', cursor: 'pointer', userSelect: 'none' }}>
+            <div style={{ position: 'relative', borderBottom: '1px solid var(--edge)' }}>
+              <div onClick={() => setShowSummary(o => !o)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 18px', flexWrap: 'wrap', background: showSummary ? 'var(--tint)' : 'var(--box)', cursor: 'pointer', userSelect: 'none' }}>
                 <span style={{ fontSize: 13, color: 'var(--fg)', display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'baseline' }}>
                   <span>🚗 今月 <b style={{ color: 'var(--fg)' }}>{carStats.month.km.toFixed(0)}</b> km</span>
                   <span style={{ color: 'var(--sub)' }}>今年 <b style={{ color: 'var(--fg)' }}>{carStats.year.km.toFixed(0)}</b></span>
@@ -1020,7 +1020,7 @@ export default function CarsPanel({ open, onClose, userId, routes, tags, activeC
                           const due = isLatest ? maintDueStatus(log, kmDriven) : null;
                           const isWarning = due != null;
                           return (
-                            <div key={log.id} style={{ borderRadius: 8, padding: '10px 12px', marginBottom: 8, border: `1px solid ${isWarning ? '#fca5a5' : 'var(--edge)'}`, background: isWarning ? '#fff5f5' : 'var(--panel)' }}>
+                            <div key={log.id} style={{ borderRadius: 8, padding: '10px 12px', marginBottom: 8, border: `1px solid ${isWarning ? '#fca5a5' : 'var(--edge)'}`, background: isWarning ? 'var(--danger-bg)' : 'var(--panel)' }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                                 <div>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
