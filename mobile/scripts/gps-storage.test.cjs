@@ -98,6 +98,90 @@ function makeLoader(env, extra) {
 const points = count => Array.from({ length: count }, (_, i) => ({ lat: 35 + i * 0.000001, lng: 139, speed: 4, timestamp: 100000 + i * 100 }));
 const route = count => ({ userId: 'user', startTime: 100000, endTime: 100000 + count * 100, points: points(count), name: 'test', mode: 'walk', tags: [], totalDistance: 1, avgSpeed: 4, maxSpeed: 4, createdAt: 100000, source: 'recorded' });
 
+test('result: known roads, GPS gaps and return travel are excluded from new distance', () => {
+  const { footprint, discover } = environment().load('utils/driveResult.ts');
+  const line = Array.from({ length: 101 }, (_, i) => ({
+    lat: 35.00001 + i * 0.0002, lng: 139.1, speed: 50, timestamp: 1000 * i,
+  }));
+  const first = discover(line, []);
+  assert.ok(first.km > 2.2 && first.km < 2.3);
+  assert.equal(first.paths.length, 1);
+  assert.equal(discover([...line].reverse(), [footprint(line)]).km, 0);
+  const partial = discover(line, [footprint(line.slice(0, 49))]);
+  assert.ok(partial.km > 1 && partial.km < 1.2);
+  assert.equal(discover([line[0], line.at(-1)], []).km, 0);
+  const roundTrip = discover([...line, ...line.slice().reverse()], []).km;
+  assert.ok(roundTrip >= first.km && roundTrip < first.km + 0.03);
+});
+
+test('result: first registered visits and genuinely new, deduplicated stop candidates stay separate', () => {
+  const { visitedSpots, newCandidates } = environment().load('utils/driveResult.ts');
+  const stops = [35, 35, 35.01, 35.02, 35.0201, 35.03].map(lat => ({ lat, lng: 139 }));
+  const spots = visitedSpots(stops, [
+    { id: 'a', name: 'known', lat: 35, lng: 139, visitCount: 2, firstVisit: 100 },
+    { id: 'b', name: 'first', lat: 35.01, lng: 139, visitCount: 1, firstVisit: 1500 },
+  ], 1000, 2000);
+  assert.deepEqual(spots.known.map(s => [s.id, s.first]), [['a', false], ['b', true]]);
+  assert.equal(spots.candidates.length, 2);
+  assert.deepEqual(newCandidates(spots, { previousStops: [[35.0202, 139]] }), [stops[5]]);
+});
+
+test('result: current and future routes are excluded, earlier footprints are reused and invalidated', async () => {
+  const env = environment(), files = new Map();
+  const trip = { ...route(2), id: 'now', points: [
+    { lat: 35, lng: 139, timestamp: 100000 }, { lat: 35.01, lng: 139, timestamp: 180000 },
+  ] };
+  const meta = { userId: trip.userId, startTime: trip.startTime, id: trip.id, pointCount: 2, updateTime: 'v1' };
+  const past = { ...meta, id: 'past', startTime: 1000 };
+  let history = [past, meta, { ...meta, id: 'later', startTime: 300000 }];
+  let reads = 0;
+  const { compareHistory } = loadWithExtraMocks(env, 'utils/driveHistory.ts', {
+    'expo-file-system/legacy': {
+      cacheDirectory: 'file:///cache/', readAsStringAsync: async file => files.get(file),
+      writeAsStringAsync: async (file, content) => files.set(file, content),
+    },
+    '../firebase/routes': {
+      getUserRoutesMetadata: async () => history,
+      getRoute: async id => { reads++; assert.equal(id, 'past'); return { ...trip, ...past }; },
+    },
+  });
+  const run = async (confirmed = false) => {
+    let last;
+    await compareHistory(trip, confirmed, () => true, v => last = v);
+    return last;
+  };
+  assert.equal((await run()).discoveries.km, 0);
+  assert.equal((await run()).discoveries.km, 0);
+  assert.equal(reads, 1);
+  past.updateTime = 'v2';
+  assert.equal((await run()).status, 'ready');
+  assert.equal(reads, 2);
+  past.pointCount = 50000;
+  past.updateTime = 'v3';
+  assert.equal((await run()).status, 'confirm');
+  assert.equal(reads, 2);
+  assert.equal((await run(true)).status, 'failed'); // truncated history cannot make a route look new
+  history = history.slice(1);
+  const first = await run();
+  assert.equal(first.first, true);
+  assert.ok(first.discoveries.km > 1);
+});
+
+test('result: offline or earlier queued recordings never cause false first drives', async () => {
+  const env = environment();
+  const queue = env.load('utils/uploadQueue.ts');
+  await queue.enqueuePendingRoute(route(2));
+  assert.equal(await queue.hasEarlierPendingRoute('user', 100000), false);
+  assert.equal(await queue.hasEarlierPendingRoute('user', 100001), true);
+  assert.equal(await queue.hasEarlierPendingRoute('other', 100001), false);
+  const { compareHistory } = env.load('utils/driveHistory.ts');
+  let last;
+  for (const trip of [route(4), { ...route(4), startTime: 100001, id: 'saved' }]) {
+    await compareHistory(trip, true, () => true, value => last = value);
+    assert.equal(last.status, 'pending');
+  }
+});
+
 test('drive display: Night starts mint with instruments on the left, Day has its own color', () => {
   const { readPreferences, driveTheme, defaults } = environment().load('utils/driveDisplay.ts');
   assert.equal(driveTheme(defaults).accent, '#4af2a4');
@@ -239,10 +323,25 @@ test('recording buffers preserve all points on pause/stop and restore old recove
   assert.equal(store.getState().currentPoints.length, 100);
   assert.ok(store.getState().currentDistance > 0);
   assert.equal((await tracking.loadRecovery()).points.length, 100);
-  assert.equal(await store.getState().stopTracking('user'), 'queued');
+  const saved = await store.getState().stopTracking('user');
+  assert.equal(saved.id, undefined);
+  assert.equal(saved.points.length, 100);
+  assert.ok(saved.totalDistance > 0);
   const queue = env.load('utils/uploadQueue.ts');
   assert.equal((await queue.getPendingRoutes())[0].points.length, 100);
   assert.equal(await tracking.loadRecovery(), null);
+});
+
+test('result: successful save returns the uploaded track and its deterministic route id', async () => {
+  const env = environment();
+  env.calls.offline = false;
+  const store = env.load('store/trackingStore.ts').useTrackingStore;
+  store.setState({ currentPoints: points(12), startTime: 100000, trackingMode: 'car' });
+  const saved = await store.getState().stopTracking('user', '朝のドライブ');
+  assert.equal(saved.id, 'user_100000');
+  assert.equal(saved.name, '朝のドライブ');
+  assert.deepEqual(saved.points, env.calls.uploaded[0].points);
+  assert.equal(store.getState().currentPoints.length, 0);
 });
 
 test('map preview bounds display size and preserves endpoints without mutating recording', () => {
@@ -288,7 +387,7 @@ test('failed final save keeps all points and allows retry', async () => {
   assert.equal(store.getState().currentPoints.length, 100);
   assert.equal(store.getState().isSaving, false);
   env.calls.failKey = null;
-  assert.equal(await store.getState().stopTracking('user'), 'queued');
+  assert.equal((await store.getState().stopTracking('user')).id, undefined);
   assert.equal((await env.load('utils/uploadQueue.ts').getPendingRoutes())[0].points.length, 100);
 });
 
@@ -299,7 +398,7 @@ test('resumed recovery replaces an older queued snapshot without losing added po
   const tracking = env.load('store/trackingStore.ts');
   await tracking.useTrackingStore.getState().resumeFromRecovery(await tracking.loadRecovery());
   tracking.useTrackingStore.getState().addPoints(points(700).slice(600).map(p => ({ timestamp: p.timestamp, coords: { latitude: p.lat, longitude: p.lng, speed: 1, accuracy: 1 } })));
-  assert.equal(await tracking.useTrackingStore.getState().stopTracking('user'), 'queued');
+  assert.equal((await tracking.useTrackingStore.getState().stopTracking('user')).id, undefined);
   assert.equal((await queue.getPendingRoutes())[0].points.length, 700);
   await queue.enqueuePendingRoute(route(600));
   assert.equal((await queue.getPendingRoutes())[0].points.length, 700);
@@ -394,7 +493,7 @@ test('unreadable legacy queue no longer blocks stopping and saving', async () =>
   await store.getState().startTracking();
   store.getState().setTrackingMode('walk');
   store.getState().addPoints(locs(points(100)));
-  assert.equal(await store.getState().stopTracking('user'), 'queued');
+  assert.equal((await store.getState().stopTracking('user')).id, undefined);
   assert.equal(queue.isLegacyQueueUnreadable(), true);
   assert.equal(env.values.get('pending_routes'), '[]', 'legacy data is kept, not deleted');
   await store.getState().startTracking();

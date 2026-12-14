@@ -38,14 +38,17 @@ export async function getUserLandmarks(userId: string): Promise<Landmark[]> {
 }
 
 // 来訪記録（visitCount を increment する）
-export async function recordVisit(landmarkId: string, visit: Omit<Visit, 'id'>): Promise<string> {
+export async function recordVisit(landmarkId: string, visit: Omit<Visit, 'id'>, previous?: Landmark): Promise<string> {
   const visitRef = await addDoc(
     collection(db, 'landmarks', landmarkId, 'visits'),
     { ...visit, timestamp: Timestamp.fromMillis(visit.timestamp) }
   );
   await updateDoc(doc(db, 'landmarks', landmarkId), {
     visitCount: increment(1),
-    lastVisit: Timestamp.fromMillis(visit.timestamp),
+    ...(!previous?.lastVisit || previous.lastVisit < visit.timestamp
+      ? { lastVisit: Timestamp.fromMillis(visit.timestamp) } : {}),
+    ...(previous && !previous.firstVisit && previous.visitCount === 0
+      ? { firstVisit: Timestamp.fromMillis(visit.timestamp) } : {}),
   });
   return visitRef.id;
 }

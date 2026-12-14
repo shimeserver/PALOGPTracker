@@ -193,7 +193,8 @@ interface TrackingState {
   backupNow: () => void;
   pauseTracking: () => Promise<void>;
   resumeTracking: () => Promise<void>;
-  stopTracking: (userId: string, name?: string, tagIds?: string[]) => Promise<string | 'queued' | null>;
+  // 保存した点列（最終点の確定・ギャップ補間後）をリザルトでも使う。id なしは送信待ち。
+  stopTracking: (userId: string, name?: string, tagIds?: string[]) => Promise<Route | null>;
   clearTrack: () => void;
 }
 
@@ -404,7 +405,7 @@ export const useTrackingStore = create<TrackingState>((set, get) => ({
         ]);
       } finally { if (waitTimer) clearTimeout(waitTimer); }
       return await hasPendingRoute(route.userId, route.startTime)
-        ? 'queued' : route.userId + '_' + route.startTime;
+        ? route : { ...route, id: route.userId + '_' + route.startTime };
     } finally { set({ isSaving: false }); }
   },
 

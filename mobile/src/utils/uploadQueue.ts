@@ -80,6 +80,16 @@ export async function getPendingRouteCount(): Promise<number> {
   return serialize(() => storageOperation(async () => (await readIndex()).length));
 }
 
+// 地図の初走行判定に、未送信の過去ルートを取りこぼさない。点列自体は展開しない。
+export async function hasEarlierPendingRoute(userId: string, before: number): Promise<boolean> {
+  return serialize(() => storageOperation(async () => {
+    const prefix = userId + '_';
+    const ids = await readIndex();
+    return legacyQueueUnreadable || ids.some(id =>
+      id.startsWith(prefix) && Number(id.slice(prefix.length)) < before);
+  }));
+}
+
 export async function enqueuePendingRoute(route: Omit<Route, 'id'>): Promise<void> {
   await serialize(() => storageOperation(async () => {
     const ids = await readIndex();
