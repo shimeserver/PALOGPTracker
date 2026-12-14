@@ -125,7 +125,7 @@ export function DriveResult({ data, onClose, onDetails, replay }: Props) {
               <Text style={caption}>未登録の停車地点 {spots.candidates.length}か所{!candidates && '（初回判定は履歴照合後）'}</Text>
               {!!candidates?.length && <View style={s.row}>
                 <View style={s.pin} />
-                <Text style={[caption, { flex: 1 }]}>初めての停車候補は地図のオレンジの点です。ルート詳細から登録できます。</Text>
+                <Text style={[caption, { flex: 1 }]}>初めての停車候補は地図のオレンジの＋です。ルート詳細から登録できます。</Text>
               </View>}
             </>}
           </>}

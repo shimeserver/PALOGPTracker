@@ -224,6 +224,21 @@ test('result: offline or earlier queued recordings never cause false first drive
   }
 });
 
+test('route labels: resolve the saved ids and color, never assume the active or only car', () => {
+  const { routeLabels, routeLabelIndex } = environment().load('utils/routeLabels.ts');
+  const tags = [{ id: 'red', name: 'F430', color: '#c00' }, { id: 'old', name: '旧車', color: '#666' }];
+  const index = routeLabelIndex(tags, [{ nickname: 'F430', tagId: 'red' }]);
+  assert.deepEqual(routeLabels(['red'], index), [tags[0]]);
+  assert.deepEqual(routeLabels(['old', 'red', 'red', 'missing'], index), [tags[1], tags[0]]);
+  assert.deepEqual(routeLabels([], index), []);
+  assert.deepEqual(routeLabels(undefined, index), []);
+  const cars = [{ nickname: 'F430', tagId: 'a' }];
+  assert.equal(routeLabels(['a'], routeLabelIndex([], cars))[0].name, 'F430');
+  const custom = [{ id: 'a', name: '週末用', color: '#bb0' }];
+  assert.equal(routeLabels(['a'], routeLabelIndex(custom, cars))[0].name, 'F430 · 週末用');
+  assert.deepEqual(routeLabels(['a'], routeLabelIndex(custom, [...cars, { nickname: 'B', tagId: 'a' }])), custom);
+});
+
 test('all screens follow the selected skin and independent accent colors', () => {
   const env = environment();
   const { defaults, driveTheme } = env.load('utils/driveDisplay.ts');
