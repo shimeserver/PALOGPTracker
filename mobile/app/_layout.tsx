@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Stack, router } from 'expo-router';
+import { Stack, router, useSegments } from 'expo-router';
 import { useAuthStore } from '../src/store/authStore';
 import { useCarStore } from '../src/store/carStore';
 import { useExternalGpsStore } from '../src/store/externalGpsStore';
@@ -8,6 +8,7 @@ import { initErrorReporting } from '../src/utils/errorLog';
 initErrorReporting();
 
 export default function RootLayout() {
+  const segments = useSegments();
   const { user, loading, init } = useAuthStore();
   const { loadActiveCar } = useCarStore();
 
@@ -30,9 +31,11 @@ export default function RootLayout() {
   }, [user, loading]);
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, orientation: 'portrait_up' }}>
       <Stack.Screen name="auth" />
-      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="(tabs)" options={{
+        orientation: segments[segments.length - 1] === 'track' ? 'all' : 'portrait_up',
+      }} />
       <Stack.Screen name="route/[id]" options={{ headerShown: true, title: 'ルート詳細' }} />
       <Stack.Screen name="landmark/[id]" options={{ headerShown: true, title: 'ランドマーク' }} />
     </Stack>

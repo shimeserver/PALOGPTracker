@@ -98,6 +98,55 @@ function makeLoader(env, extra) {
 const points = count => Array.from({ length: count }, (_, i) => ({ lat: 35 + i * 0.000001, lng: 139, speed: 4, timestamp: 100000 + i * 100 }));
 const route = count => ({ userId: 'user', startTime: 100000, endTime: 100000 + count * 100, points: points(count), name: 'test', mode: 'walk', tags: [], totalDistance: 1, avgSpeed: 4, maxSpeed: 4, createdAt: 100000, source: 'recorded' });
 
+test('drive display: Night starts mint with instruments on the left, Day has its own color', () => {
+  const { readPreferences, driveTheme, defaults } = environment().load('utils/driveDisplay.ts');
+  assert.equal(driveTheme(defaults).accent, '#4af2a4');
+  assert.equal(defaults.metersLeft, true);
+  assert.equal(driveTheme({ ...defaults, day: true }).accent, '#1456e7');
+  assert.deepEqual(readPreferences('{'), defaults);
+  assert.deepEqual(readPreferences('{"day":1,"metersLeft":"no","dayTone":-1,"nightHue":360}'), defaults);
+});
+
+test('drive display: restore side, mode and independent custom hues after restart', async () => {
+  const env = environment();
+  const store = env.load('store/driveStore.ts').useDriveStore;
+  const { driveTheme } = env.load('utils/driveDisplay.ts');
+  const loading = store.getState().load();
+  store.getState().change({ metersLeft: false, nightHue: 260 });
+  await loading;
+  const night = driveTheme(store.getState().prefs);
+  store.getState().change({ day: true, dayTone: 6, dayHue: 50 });
+  const next = environment();
+  env.values.forEach((v, k) => next.values.set(k, v));
+  const restarted = next.load('store/driveStore.ts').useDriveStore;
+  await restarted.getState().load();
+  const prefs = restarted.getState().prefs;
+  assert.equal(prefs.metersLeft, false);
+  assert.equal(prefs.day, true);
+  assert.equal(driveTheme(prefs).hue, 50);
+  assert.equal(night.hue, 260);
+  assert.equal(driveTheme({ ...prefs, day: false }).accent, night.accent);
+});
+
+test('drive display: graph uses only last 60 seconds and preserves gaps and source data', () => {
+  const { speedSeries, formatDuration, speedReading } = environment().load('utils/driveDisplay.ts');
+  const pts = Object.freeze([
+    { timestamp: 999, speed: 200 }, { timestamp: 1000, speed: 40 },
+    { timestamp: 60001, speed: 42 }, { timestamp: 60007, speed: 63.99 },
+  ]);
+  const { values, ceiling } = speedSeries(pts, 60999);
+  assert.equal(values.length, 60);
+  assert.equal(values[0], 40);
+  assert.ok(values.slice(1, -1).every(v => v === null));
+  assert.equal(values[59], 63.99);
+  assert.equal(ceiling, 80);
+  assert.equal(speedReading(63.99, 60007, 60999, true), '64.0');
+  assert.equal(speedReading(63.99, 60007, 60999, false), '0.0');
+  assert.equal(speedReading(63.99, 60007, 72000, true), '0.0');
+  assert.equal(formatDuration(-500), '00:00:00');
+  assert.equal(formatDuration(90061000), '25:01:01');
+});
+
 test('25Hz input produces 10Hz, handles gaps, duplicates and rate changes', () => {
   const { FixSampler } = environment().load('utils/fixSampler.ts');
   for (const hz of [1, 2, 5, 10]) {
