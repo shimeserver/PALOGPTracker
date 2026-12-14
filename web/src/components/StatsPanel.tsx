@@ -1,3 +1,4 @@
+import { buildDrivenGrid, buildSapaGrid, coverageOf, sapaVisited, routeMatchesCarTag } from '../../../shared/src/exploration';
 import { useEffect, useMemo, useState } from 'react';
 import type { Route, Car, TagDef, FuelLog } from '../firebase/data';
 import YearReviewSection from './YearReviewSection';
@@ -25,97 +26,6 @@ interface Props {
   fuelLogsByCar: Record<string, FuelLog[]>;
   onShowRoute: (route: Route) => void;
   onShowPaths: (paths: { lat: number; lng: number }[][], label: string) => void;
-}
-
-// ---- 走破率: 走行軌跡を約250mグリッドに落とし、路線サンプル点の近傍ヒットで判定 ----
-const GRID = 0.0025; // ≈250m
-const gridKey = (lat: number, lng: number) =>
-  (Math.round(lat / GRID) + 400000) * 3000000 + (Math.round(lng / GRID) + 800000);
-
-function buildDrivenGrid(routes: Route[]): Set<number> {
-  const s = new Set<number>();
-  for (const r of routes) {
-    if (r.mode && r.mode !== 'car') continue; // 高速走破は車の記録のみ対象
-    for (const p of r.points) s.add(gridKey(p.lat, p.lng));
-  }
-  return s;
-}
-
-// ---- SA/PA踏破: 「敷地外周の近く（約90〜180m）に低速の走行点がある」= 立ち寄ったと判定 ----
-// 低速条件(<15km/h)で本線を高速通過しただけの誤判定を防ぎ、
-// 外周サンプル点（データ側で約50m間隔）で海老名級の大型施設の端の駐車も拾う
-const SAPA_GRID = 0.0009;
-const SAPA_SLOW_KMH = 15;
-const sapaKey = (lat: number, lng: number) =>
-  (Math.round(lat / SAPA_GRID) + 1200000) * 8000000 + (Math.round(lng / SAPA_GRID) + 2400000);
-
-function buildSapaGrid(routes: Route[]): Set<number> {
-  const s = new Set<number>();
-  for (const r of routes) {
-    if (r.mode && r.mode !== 'car') continue;
-    const pts = r.points;
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i];
-      // 低速点のみ登録。speed=0（補間点など）の場合は前後点から実効速度を推定。
-      // 速度が「判定不能」な点（タイムスタンプが潰れた統合インポート等でdt=0）は
-      // 低速扱いにしない — 全点が低速扱いになり通過した全SA/PAが誤踏破になるため
-      let kmh = p.speed;
-      let known = kmh > 0;
-      if (!known && i > 0) {
-        const q = pts[i - 1];
-        const dtH = (p.timestamp - q.timestamp) / 3600000;
-        if (dtH > 0) {
-          const R = 6371, dLat = (p.lat - q.lat) * Math.PI / 180, dLng = (p.lng - q.lng) * Math.PI / 180;
-          const x = Math.sin(dLat / 2) ** 2 + Math.cos(q.lat * Math.PI / 180) * Math.cos(p.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
-          kmh = (R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x))) / dtH;
-          known = true;
-        }
-      }
-      if (known && kmh <= SAPA_SLOW_KMH) s.add(sapaKey(p.lat, p.lng));
-    }
-  }
-  return s;
-}
-
-function sapaVisited(sapa: SapaGeom, slowGrid: Set<number>): boolean {
-  for (const [lng, lat] of sapa.pts) {
-    const ci = Math.round(lat / SAPA_GRID) + 1200000;
-    const cj = Math.round(lng / SAPA_GRID) + 2400000;
-    for (let di = -1; di <= 1; di++) {
-      for (let dj = -1; dj <= 1; dj++) {
-        if (slowGrid.has((ci + di) * 8000000 + (cj + dj))) return true;
-      }
-    }
-  }
-  return false;
-}
-
-function coverageOf(hw: HighwayGeom, driven: Set<number>): number {
-  if (hw.samples.length === 0) return 0;
-  let hit = 0;
-  for (const [lng, lat] of hw.samples) {
-    const ci = Math.round(lat / GRID) + 400000;
-    const cj = Math.round(lng / GRID) + 800000;
-    let found = false;
-    for (let di = -1; di <= 1 && !found; di++) {
-      for (let dj = -1; dj <= 1 && !found; dj++) {
-        if (driven.has((ci + di) * 3000000 + (cj + dj))) found = true;
-      }
-    }
-    if (found) hit++;
-  }
-  return hit / hw.samples.length;
-}
-
-// ---- 集計ユーティリティ ----
-function routeMatchesCarTag(routeTags: string[], allTags: TagDef[], carTagId?: string): boolean {
-  if (!carTagId) return false;
-  const carTagName = allTags.find(t => t.id === carTagId)?.name;
-  return routeTags.some(id => {
-    if (id === carTagId) return true;
-    if (!carTagName) return false;
-    return allTags.find(t => t.id === id)?.name === carTagName;
-  });
 }
 
 // ルートの走行時間を1時間バケツに配分（開始〜終了の区間を時刻の壁で分割）
@@ -218,7 +128,7 @@ export default function StatsPanel({ open, onClose, routes, cars, tags, userId, 
         for (const r of cr) addHourHistogram(hours, r.startTime, r.endTime);
         return {
           car: c,
-          color: tags.find(t => t.id === c.tagId)?.color ?? '#2563eb',
+          color: tags.find(t => t.id === c.tagId)?.color ?? 'var(--accent)',
           km, count: cr.length, hours,
           maxSpeed: cr.reduce((m, r) => Math.max(m, r.maxSpeed), 0),
         };
@@ -266,11 +176,11 @@ export default function StatsPanel({ open, onClose, routes, cars, tags, userId, 
 
   return (
     <>
-      <div style={s.overlay} onClick={e => { if (e.clientX < 360) onClose(); }} />
+      <div style={s.overlay} onClick={onClose} />
       <div style={s.panel}>
         <div style={s.header}>
-          <h3 style={{ color: '#1f2937', fontSize: 17, fontWeight: 700 }}>📊 走行ダッシュボード</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: 18 }}>✕</button>
+          <h3 style={{ color: 'var(--fg)', fontSize: 17, fontWeight: 700 }}>走行ダッシュボード</h3>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--sub)', cursor: 'pointer', fontSize: 18 }}>✕</button>
         </div>
         <div style={s.body}>
           <div style={{ maxWidth: 1040, margin: '0 auto' }}>
@@ -288,7 +198,7 @@ export default function StatsPanel({ open, onClose, routes, cars, tags, userId, 
             )}
 
             {/* サマリータイル */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 16 }}>
               <div style={s.tile}>
                 <div style={s.tileValue}>{Math.round(totalKm).toLocaleString()}<span style={s.tileUnit}> km</span></div>
                 <div style={s.tileLabel}>総走行距離</div>
@@ -315,9 +225,9 @@ export default function StatsPanel({ open, onClose, routes, cars, tags, userId, 
                 <p style={s.sectionTitle}>🛣️ 高速道路走破率</p>
                 {pointsLoading && <p style={{ color: '#d97706', fontSize: 12, marginBottom: 8 }}>⏳ 点データ読み込み中のため低めに出ることがあります</p>}
                 {!highways ? (
-                  <p style={{ color: '#9ca3af', fontSize: 13 }}>路線データを読み込み中...</p>
+                  <p style={{ color: 'var(--sub)', fontSize: 13 }}>路線データを読み込み中...</p>
                 ) : highways.length === 0 ? (
-                  <p style={{ color: '#9ca3af', fontSize: 13 }}>路線データが未生成です（node tools/gen-highways.mjs）</p>
+                  <p style={{ color: 'var(--sub)', fontSize: 13 }}>路線データが未生成です（node tools/gen-highways.mjs）</p>
                 ) : (
                   <>
                     {/* 完全走破はバッジで畳む（同じ100%バーを並べない） */}
@@ -325,7 +235,7 @@ export default function StatsPanel({ open, onClose, routes, cars, tags, userId, 
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: partial.length > 0 ? 14 : 0 }}>
                         {complete.map(hw => (
                           <span key={hw.name} title={`${hw.name} 全線走破（約${hw.lenKm}km）`}
-                            style={{ fontSize: 11.5, fontWeight: 600, color: '#15803d', background: '#dcfce7', borderRadius: 20, padding: '3px 10px', whiteSpace: 'nowrap' }}>
+                            style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ok)', background: 'var(--ok-bg)', borderRadius: 20, padding: '3px 10px', whiteSpace: 'nowrap' }}>
                             ✓ {hw.name}
                           </span>
                         ))}
@@ -335,24 +245,24 @@ export default function StatsPanel({ open, onClose, routes, cars, tags, userId, 
                       {partial.map(hw => (
                         <div key={hw.name} style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}
                           title={`${hw.name}: 全長約${hw.lenKm}kmのうち約${Math.round(hw.lenKm * hw.pct)}kmを走行`}>
-                          <span style={{ fontSize: 12, color: '#1f2937', fontWeight: 600, width: 128, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>{hw.name}</span>
-                          <div style={{ flex: 1, height: 6, background: '#f3f4f6', borderRadius: 3, overflow: 'hidden' }}>
-                            <div style={{ width: `${Math.max(1.5, hw.pct * 100)}%`, height: '100%', background: '#2563eb', borderRadius: 3 }} />
+                          <span style={{ fontSize: 12, color: 'var(--fg)', fontWeight: 600, width: 128, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>{hw.name}</span>
+                          <div style={{ flex: 1, height: 6, background: 'var(--box)', borderRadius: 3, overflow: 'hidden' }}>
+                            <div style={{ width: `${Math.max(1.5, hw.pct * 100)}%`, height: '100%', background: 'var(--accent)', borderRadius: 3 }} />
                           </div>
-                          <span style={{ fontSize: 11, color: '#9ca3af', width: 96, textAlign: 'right', flexShrink: 0 }}>
-                            <span style={{ color: '#2563eb', fontWeight: 700, fontSize: 12 }}>{Math.round(hw.pct * 100)}%</span>
+                          <span style={{ fontSize: 11, color: 'var(--sub)', width: 96, textAlign: 'right', flexShrink: 0 }}>
+                            <span style={{ color: 'var(--accent)', fontWeight: 700, fontSize: 12 }}>{Math.round(hw.pct * 100)}%</span>
                             {' '}{Math.round(hw.lenKm * hw.pct)}/{hw.lenKm}km
                           </span>
                         </div>
                       ))}
                     </div>
-                    {complete.length === 0 && partial.length === 0 && <p style={{ color: '#9ca3af', fontSize: 13 }}>まだ走行した路線がありません</p>}
+                    {complete.length === 0 && partial.length === 0 && <p style={{ color: 'var(--sub)', fontSize: 13 }}>まだ走行した路線がありません</p>}
                     {uncovered.length > 0 && (
                       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 12 }}>
-                        <span style={{ fontSize: 11, color: '#9ca3af', fontWeight: 600 }}>未走行</span>
+                        <span style={{ fontSize: 11, color: 'var(--sub)', fontWeight: 600 }}>未走行</span>
                         {uncovered.map(hw => (
                           <span key={hw.name} title={`${hw.name}（約${hw.lenKm}km）`}
-                            style={{ fontSize: 11.5, color: '#9ca3af', background: '#f3f4f6', borderRadius: 20, padding: '3px 10px', whiteSpace: 'nowrap' }}>
+                            style={{ fontSize: 11.5, color: 'var(--sub)', background: 'var(--box)', borderRadius: 20, padding: '3px 10px', whiteSpace: 'nowrap' }}>
                             {hw.name}
                           </span>
                         ))}
@@ -371,9 +281,9 @@ export default function StatsPanel({ open, onClose, routes, cars, tags, userId, 
                   </span>
                 </p>
                 {!sapas ? (
-                  <p style={{ color: '#9ca3af', fontSize: 13 }}>データを読み込み中...</p>
+                  <p style={{ color: 'var(--sub)', fontSize: 13 }}>データを読み込み中...</p>
                 ) : sapas.length === 0 ? (
-                  <p style={{ color: '#9ca3af', fontSize: 13 }}>SA/PAデータが未生成です（node tools/gen-sapa.mjs）</p>
+                  <p style={{ color: 'var(--sub)', fontSize: 13 }}>SA/PAデータが未生成です（node tools/gen-sapa.mjs）</p>
                 ) : (
                   <>
                     {sapaResult.visited.length > 0 ? (
@@ -388,13 +298,13 @@ export default function StatsPanel({ open, onClose, routes, cars, tags, userId, 
                         ))}
                       </div>
                     ) : (
-                      <p style={{ color: '#9ca3af', fontSize: 13 }}>まだ踏破したSA/PAがありません</p>
+                      <p style={{ color: 'var(--sub)', fontSize: 13 }}>まだ踏破したSA/PAがありません</p>
                     )}
                     <details style={{ fontSize: 12, marginTop: 10 }}>
-                      <summary style={{ color: '#9ca3af', cursor: 'pointer' }}>
+                      <summary style={{ color: 'var(--sub)', cursor: 'pointer' }}>
                         未踏破 {sapaResult.total - sapaResult.visited.length}か所を表示
                       </summary>
-                      <p style={{ color: '#9ca3af', marginTop: 6, lineHeight: 1.9 }}>
+                      <p style={{ color: 'var(--sub)', marginTop: 6, lineHeight: 1.9 }}>
                         {sapas.filter(sp => !sapaResult.visited.includes(sp)).map(sp => sp.name).join('・')}
                       </p>
                     </details>
@@ -413,7 +323,7 @@ export default function StatsPanel({ open, onClose, routes, cars, tags, userId, 
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                     <p style={{ ...s.sectionTitle, marginBottom: 0 }}>📅 日別走行 — {year}年 {Math.round(yearKm).toLocaleString()}km</p>
                     <select value={year} onChange={e => setYear(Number(e.target.value))}
-                      style={{ background: '#f3f4f6', border: 'none', borderRadius: 6, padding: '3px 8px', fontSize: 12, cursor: 'pointer', color: '#374151' }}>
+                      style={{ background: 'var(--box)', border: 'none', borderRadius: 6, padding: '3px 8px', fontSize: 12, cursor: 'pointer', color: 'var(--fg)' }}>
                       {years.map(y => <option key={y} value={y}>{y}年</option>)}
                     </select>
                   </div>
@@ -436,7 +346,7 @@ export default function StatsPanel({ open, onClose, routes, cars, tags, userId, 
                       </div>
                     </div>
                   ))}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 8, fontSize: 11, color: '#9ca3af' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 8, fontSize: 11, color: 'var(--sub)' }}>
                     少 {['#f3f4f6', '#bfdbfe', '#60a5fa', '#2563eb', '#1e3a8a'].map(c => (
                       <span key={c} style={{ width: 9, height: 9, borderRadius: 2, background: c, display: 'inline-block' }} />
                     ))} 多
@@ -451,16 +361,16 @@ export default function StatsPanel({ open, onClose, routes, cars, tags, userId, 
                     {hourHist.map((v, h) => (
                       <div key={h} title={`${h}時台: ${v.toFixed(1)}時間`}
                         style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: '100%' }}>
-                        <div style={{ height: `${Math.max(v > 0 ? 5 : 2, (v / maxHour) * 100)}%`, background: h >= 6 && h < 18 ? '#60a5fa' : '#1e3a8a', borderRadius: 2 }} />
+                        <div style={{ height: `${Math.max(v > 0 ? 5 : 2, (v / maxHour) * 100)}%`, background: h >= 6 && h < 18 ? '#60a5fa' : 'var(--accent)', borderRadius: 2 }} />
                       </div>
                     ))}
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#9ca3af', marginTop: 4 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--sub)', marginTop: 4 }}>
                     <span>0時</span><span>6時</span><span>12時</span><span>18時</span><span>23時</span>
                   </div>
-                  <p style={{ fontSize: 11, color: '#9ca3af', marginTop: 6 }}>
+                  <p style={{ fontSize: 11, color: 'var(--sub)', marginTop: 6 }}>
                     <span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 2, background: '#60a5fa', marginRight: 4 }} />昼（6-18時）
-                    <span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 2, background: '#1e3a8a', margin: '0 4px 0 12px' }} />夜
+                    <span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 2, background: 'var(--accent)', margin: '0 4px 0 12px' }} />夜
                   </p>
                 </div>
 
@@ -474,13 +384,13 @@ export default function StatsPanel({ open, onClose, routes, cars, tags, userId, 
                         <div key={cs.car.id} style={{ marginBottom: i < carStats.length - 1 ? 16 : 0 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                             <span style={{ width: 9, height: 9, borderRadius: '50%', background: cs.color, flexShrink: 0 }} />
-                            <span style={{ fontSize: 13, fontWeight: 600, color: '#1f2937', flex: 1 }}>{cs.car.nickname}</span>
-                            <span style={{ fontSize: 12, color: '#6b7280' }}>
+                            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--fg)', flex: 1 }}>{cs.car.nickname}</span>
+                            <span style={{ fontSize: 12, color: 'var(--sub)' }}>
                               {Math.round(cs.km).toLocaleString()}km ・ {cs.count}回 ・ 最高{Math.round(cs.maxSpeed)}km/h
                             </span>
                           </div>
                           <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                            <div style={{ flex: 2, height: 6, background: '#f3f4f6', borderRadius: 3, overflow: 'hidden' }}
+                            <div style={{ flex: 2, height: 6, background: 'var(--box)', borderRadius: 3, overflow: 'hidden' }}
                               title={`走行距離 ${Math.round(cs.km).toLocaleString()}km`}>
                               <div style={{ width: `${(cs.km / maxKm) * 100}%`, height: '100%', background: cs.color, borderRadius: 3 }} />
                             </div>
@@ -502,7 +412,7 @@ export default function StatsPanel({ open, onClose, routes, cars, tags, userId, 
             {!isDecember && (
               <div style={{ marginTop: 16 }}>
                 {!reviewOpen ? (
-                  <button onClick={() => setReviewOpen(true)} style={{ width: '100%', padding: '12px', background: '#fff', border: '1px dashed #c4b5fd', borderRadius: 12, color: '#7c3aed', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+                  <button onClick={() => setReviewOpen(true)} style={{ width: '100%', padding: '12px', background: 'var(--panel)', border: '1px dashed #c4b5fd', borderRadius: 12, color: '#7c3aed', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
                     🎉 年間ふりかえりを見る
                   </button>
                 ) : (
@@ -528,13 +438,13 @@ export default function StatsPanel({ open, onClose, routes, cars, tags, userId, 
 
 const s: Record<string, React.CSSProperties> = {
   overlay: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', zIndex: 2000 },
-  panel: { position: 'fixed', top: 0, left: 360, right: 0, height: '100vh', background: '#f4f6f9', zIndex: 2001, display: 'flex', flexDirection: 'column', boxShadow: '0 4px 32px rgba(0,0,0,0.18)', borderLeft: '1px solid #e8eaed' },
-  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '18px 24px', borderBottom: '1px solid #e8eaed', flexShrink: 0, background: '#fff' },
+  panel: { position: 'fixed', top: 0, left: 'var(--sheet-offset)', right: 0, height: '100vh', background: 'var(--box)', zIndex: 2001, display: 'flex', flexDirection: 'column', boxShadow: '0 4px 32px rgba(0,0,0,0.18)', borderLeft: '1px solid var(--edge)' },
+  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '18px 24px', borderBottom: '1px solid var(--edge)', flexShrink: 0, background: 'var(--panel)' },
   body: { flex: 1, overflowY: 'auto', padding: 20 },
-  card: { background: '#fff', borderRadius: 12, padding: '16px 18px', border: '1px solid #e8eaed' },
-  tile: { background: '#fff', borderRadius: 12, padding: '14px 16px', border: '1px solid #e8eaed' },
-  tileValue: { color: '#1f2937', fontSize: 24, fontWeight: 800, lineHeight: 1.2 },
-  tileUnit: { fontSize: 13, fontWeight: 600, color: '#6b7280' },
-  tileLabel: { color: '#9ca3af', fontSize: 11, fontWeight: 600, marginTop: 2 },
-  sectionTitle: { color: '#9ca3af', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, fontWeight: 700, marginBottom: 10 },
+  card: { background: 'var(--panel)', borderRadius: 12, padding: '16px 18px', border: '1px solid var(--edge)' },
+  tile: { background: 'var(--panel)', borderRadius: 12, padding: '14px 16px', border: '1px solid var(--edge)' },
+  tileValue: { color: 'var(--fg)', fontSize: 24, fontWeight: 800, lineHeight: 1.2 },
+  tileUnit: { fontSize: 13, fontWeight: 600, color: 'var(--sub)' },
+  tileLabel: { color: 'var(--sub)', fontSize: 11, fontWeight: 600, marginTop: 2 },
+  sectionTitle: { color: 'var(--sub)', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, fontWeight: 700, marginBottom: 10 },
 };

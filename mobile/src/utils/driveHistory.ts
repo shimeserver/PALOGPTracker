@@ -1,3 +1,4 @@
+import { progressIndex, progressFor, ProgressIndex, Progress } from './driveProgress';
 import * as FileSystem from 'expo-file-system/legacy';
 import { getRoute, getUserRoutesMetadata, RouteMetadata } from '../firebase/routes';
 import type { Route } from '../types';
@@ -5,12 +6,12 @@ import { discover, Discoveries, footprint, RoadFootprint } from './driveResult';
 import { hasEarlierPendingRoute } from './uploadQueue';
 import { escapeName } from './pointStorage';
 
-type Entry = RoadFootprint & { revision: string };
+type Entry = RoadFootprint & ProgressIndex & { revision: string };
 export type HistoryState =
   | { status: 'loading'; done: number; total: number }
   | { status: 'confirm'; total: number }
   | { status: 'pending' | 'failed' }
-  | { status: 'ready'; discoveries: Discoveries; first: boolean };
+  | { status: 'ready'; discoveries: Discoveries; first: boolean; progress: Progress };
 
 // 使い捨ての索引。元のGPS点列は保持せず、Firestoreの更新・削除は次回の一覧照合で反映する。
 async function readCache(file: string | null): Promise<Map<string, Entry>> {
@@ -23,6 +24,9 @@ async function readCache(file: string | null): Promise<Map<string, Entry>> {
 
 function valid(entry: Entry | undefined, meta: RouteMetadata): entry is Entry {
   return !!entry && !!meta.updateTime && entry.revision === meta.updateTime
+    && Array.isArray(entry.prefs) && entry.prefs.every(p => typeof p === 'string')
+    && Array.isArray(entry.driven) && entry.driven.every(Number.isSafeInteger)
+    && Array.isArray(entry.slow) && entry.slow.every(Number.isSafeInteger)
     && Array.isArray(entry.cells) && entry.cells.every(Number.isSafeInteger)
     && Array.isArray(entry.stops) && entry.stops.every(p =>
       Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
@@ -37,12 +41,12 @@ export async function compareHistory(
       return;
     }
     if (!active()) return;
-    // v1 は表示中の古い点列を新しい更新日時で保存している可能性がある。
+    // v3 は走破率と都道府県用の索引を含む。
     const file = FileSystem.cacheDirectory
-      ? FileSystem.cacheDirectory + 'drive-history-v2-' + escapeName(trip.userId) + '.json' : null;
+      ? FileSystem.cacheDirectory + 'drive-history-v3-' + escapeName(trip.userId) + '.json' : null;
     const [metadata, cached] = await Promise.all([getUserRoutesMetadata(trip.userId), readCache(file)]);
     if (!active()) return;
-    const prior: Entry[] = [];
+    const prior: (Entry & { route: RouteMetadata })[] = [];
     const missing: RouteMetadata[] = [];
     const next = new Map<string, Entry>();
     const checkpoint = async () => {
@@ -56,7 +60,7 @@ export async function compareHistory(
       if (valid(entry, meta)) next.set(meta.id, entry);
       if (meta.id === trip.id || meta.startTime >= trip.startTime) continue;
       const verified = next.get(meta.id);
-      if (verified) prior.push(verified);
+      if (verified) prior.push({ ...verified, route: meta });
       else missing.push(meta);
     }
     // 長時間のRaceBox記録がある場合、初回の大量通信は明示操作にする。
@@ -76,13 +80,14 @@ export async function compareHistory(
           route.points.length < 2 || (meta.pointCount != null && meta.pointCount !== route.points.length)) {
         throw Error('Incomplete history');
       }
-      const entry = { revision: meta.updateTime ?? '', ...footprint(route.points) };
+      const entry = { revision: meta.updateTime ?? '', ...footprint(route.points), ...progressIndex(route) };
       next.set(meta.id!, entry);
-      prior.push(entry);
+      prior.push({ ...entry, route: meta });
       if ((i + 1) % 10 === 0) await checkpoint();
     }
     await checkpoint();
-    if (active()) publish({ status: 'ready', discoveries: discover(trip.points, prior), first: prior.length === 0 });
+    if (active()) publish({ status: 'ready', discoveries: discover(trip.points, prior), first: prior.length === 0,
+      progress: progressFor(trip, prior) });
   } catch {
     if (active()) publish({ status: 'failed' });
   }

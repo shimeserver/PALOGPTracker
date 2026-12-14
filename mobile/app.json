@@ -17,7 +17,7 @@
     },
     "android": {
       "package": "com.palow.palogptracker",
-      "versionCode": 15,
+      "versionCode": 16,
       "config": {
         "googleMaps": {
           "apiKey": "AIzaSyARHyNyziEixlkfFZjqF6G1WE3NKcBl52E"

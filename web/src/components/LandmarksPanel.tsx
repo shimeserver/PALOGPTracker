@@ -627,25 +627,25 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
     return (
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
         {/* ヘッダー */}
-        <div style={{ padding: '12px 16px', borderBottom: '1px solid #e8eaed', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--edge)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <button onClick={() => {
             if (pinDragActive && pinDragNewPos) revertLandmarkPosition(selected.id!, selected.lat, selected.lng);
             setSelected(null);
           }} disabled={pinDragSaving} style={{ ...s.linkBtn, opacity: pinDragSaving ? 0.4 : 1 }}>← 一覧に戻る</button>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={() => onFocus(selected)} style={{ ...s.linkBtn, color: '#2563eb' }}>📍 地図</button>
-            {!detailEditing && !pinDragActive && <button onClick={startDetailEdit} style={{ ...s.linkBtn, color: '#6b7280' }}>✏️ 編集</button>}
+            <button onClick={() => onFocus(selected)} style={{ ...s.linkBtn, color: 'var(--accent)' }}>📍 地図</button>
+            {!detailEditing && !pinDragActive && <button onClick={startDetailEdit} style={{ ...s.linkBtn, color: 'var(--sub)' }}>✏️ 編集</button>}
             {!pinDragActive && !pinDragSaving && <button onClick={handleStartPinDrag} style={{ ...s.linkBtn, color: '#f97316' }}>✥ 位置修正</button>}
-            <button onClick={e => handleDelete(selected, e)} style={{ ...s.linkBtn, color: '#ef4444' }}>🗑</button>
+            <button onClick={e => handleDelete(selected, e)} style={{ ...s.linkBtn, color: 'var(--danger)' }}>🗑</button>
           </div>
         </div>
 
         {/* ピン位置ドラッグモード */}
         {pinDragActive && (
-          <div style={{ background: '#fff7ed', borderBottom: '1px solid #fed7aa', padding: '10px 16px' }}>
+          <div style={{ background: 'var(--warn-bg)', borderBottom: '1px solid var(--warn-bg)', padding: '10px 16px' }}>
             {pinDragNewPos ? (
               <>
-                <p style={{ color: '#c2410c', fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
+                <p style={{ color: 'var(--warn)', fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
                   新しい位置: {pinDragNewPos.lat.toFixed(6)}, {pinDragNewPos.lng.toFixed(6)}
                 </p>
                 <div style={{ display: 'flex', gap: 8 }}>
@@ -655,15 +655,15 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
                   >
                     {pinDragSaving ? '保存中...' : '✓ この位置で保存'}
                   </button>
-                  <button onClick={handleCancelPinDrag} disabled={pinDragSaving} style={{ background: '#f8f9fa', color: '#6b7280', border: '1.5px solid #e8eaed', borderRadius: 8, padding: '9px 14px', cursor: pinDragSaving ? 'not-allowed' : 'pointer', fontSize: 13, opacity: pinDragSaving ? 0.4 : 1 }}>
+                  <button onClick={handleCancelPinDrag} disabled={pinDragSaving} style={{ background: 'var(--box)', color: 'var(--sub)', border: '1.5px solid var(--edge)', borderRadius: 8, padding: '9px 14px', cursor: pinDragSaving ? 'not-allowed' : 'pointer', fontSize: 13, opacity: pinDragSaving ? 0.4 : 1 }}>
                     キャンセル
                   </button>
                 </div>
               </>
             ) : (
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ color: '#c2410c', fontSize: 13, fontWeight: 600 }}>✥ 地図上の赤いピンをドラッグして移動</span>
-                <button onClick={handleCancelPinDrag} style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: 12 }}>キャンセル</button>
+                <span style={{ color: 'var(--warn)', fontSize: 13, fontWeight: 600 }}>✥ 地図上の赤いピンをドラッグして移動</span>
+                <button onClick={handleCancelPinDrag} style={{ background: 'none', border: 'none', color: 'var(--sub)', cursor: 'pointer', fontSize: 12 }}>キャンセル</button>
               </div>
             )}
           </div>
@@ -671,29 +671,29 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
 
         {/* ピックモード：待機中 */}
         {pickModeActive && (
-          <div style={{ background: '#eff6ff', borderBottom: '1px solid #bfdbfe', padding: '10px 16px' }}>
+          <div style={{ background: 'var(--tint)', borderBottom: '1px solid var(--line)', padding: '10px 16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ color: '#2563eb', fontSize: 13, fontWeight: 600 }}>👆 地図上のスポット（店舗・施設）をクリック</span>
-              <button onClick={() => { setPickModeActive(false); setPickHint(false); stopMapPickMode(); }} style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: 12 }}>キャンセル</button>
+              <span style={{ color: 'var(--accent)', fontSize: 13, fontWeight: 600 }}>👆 地図上のスポット（店舗・施設）をクリック</span>
+              <button onClick={() => { setPickModeActive(false); setPickHint(false); stopMapPickMode(); }} style={{ background: 'none', border: 'none', color: 'var(--sub)', cursor: 'pointer', fontSize: 12 }}>キャンセル</button>
             </div>
             {pickHint && (
-              <p style={{ color: '#ef4444', fontSize: 12, marginTop: 6 }}>店舗・施設などのアイコン（ピンマーク）をクリックしてください</p>
+              <p style={{ color: 'var(--danger)', fontSize: 12, marginTop: 6 }}>店舗・施設などのアイコン（ピンマーク）をクリックしてください</p>
             )}
           </div>
         )}
 
         {/* ピックモード：確定待ち */}
         {pendingPlace && !mergeCandidate && (
-          <div style={{ background: '#f0fdf4', borderBottom: '1px solid #86efac', padding: '12px 16px' }}>
+          <div style={{ background: 'var(--ok-bg)', borderBottom: '1px solid #86efac', padding: '12px 16px' }}>
             <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: 10 }}>
               {pendingPhotoUrl && (
                 <img src={pendingPhotoUrl} style={{ width: 56, height: 56, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
               )}
               <div>
-                <p style={{ color: '#15803d', fontWeight: 700, fontSize: 14, marginBottom: 2 }}>{pendingPlace.name}</p>
-                {pendingPlace.vicinity && <p style={{ color: '#6b7280', fontSize: 12 }}>{pendingPlace.vicinity}</p>}
+                <p style={{ color: 'var(--ok)', fontWeight: 700, fontSize: 14, marginBottom: 2 }}>{pendingPlace.name}</p>
+                {pendingPlace.vicinity && <p style={{ color: 'var(--sub)', fontSize: 12 }}>{pendingPlace.vicinity}</p>}
                 {pendingPlace.geometry?.location && (
-                  <p style={{ color: '#9ca3af', fontSize: 11 }}>
+                  <p style={{ color: 'var(--sub)', fontSize: 11 }}>
                     {distanceM(selected.lat, selected.lng, pendingPlace.geometry.location.lat(), pendingPlace.geometry.location.lng())}m 離れた場所
                   </p>
                 )}
@@ -706,7 +706,7 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
               >
                 {confirming ? '保存中...' : 'このスポットで確定！'}
               </button>
-              <button onClick={() => { setPendingPlace(null); setPendingPhotoUrl(null); }} style={{ background: '#f8f9fa', color: '#6b7280', border: '1.5px solid #e8eaed', borderRadius: 8, padding: '9px 14px', cursor: 'pointer', fontSize: 13 }}>
+              <button onClick={() => { setPendingPlace(null); setPendingPhotoUrl(null); }} style={{ background: 'var(--box)', color: 'var(--sub)', border: '1.5px solid var(--edge)', borderRadius: 8, padding: '9px 14px', cursor: 'pointer', fontSize: 13 }}>
                 別の場所
               </button>
             </div>
@@ -715,11 +715,11 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
 
         {/* マージ確認 */}
         {pendingPlace && mergeCandidate && (
-          <div style={{ background: '#fffbeb', borderBottom: '1px solid #fcd34d', padding: '12px 16px' }}>
-            <p style={{ color: '#92400e', fontWeight: 700, fontSize: 13, marginBottom: 6 }}>
+          <div style={{ background: 'var(--warn-bg)', borderBottom: '1px solid #fcd34d', padding: '12px 16px' }}>
+            <p style={{ color: 'var(--warn)', fontWeight: 700, fontSize: 13, marginBottom: 6 }}>
               ⚠️ 「{mergeCandidate.name}」と同じスポットです
             </p>
-            <p style={{ color: '#6b7280', fontSize: 12, marginBottom: 10 }}>
+            <p style={{ color: 'var(--sub)', fontSize: 12, marginBottom: 10 }}>
               来訪 {selected.visitCount}回 + {mergeCandidate.visitCount}回 = {selected.visitCount + mergeCandidate.visitCount}回 にマージできます
             </p>
             <div style={{ display: 'flex', gap: 8 }}>
@@ -732,12 +732,12 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
               <button
                 onClick={() => { setMergeCandidate(null); handleConfirmPlace(false); }}
                 disabled={confirming}
-                style={{ flex: 1, background: '#f8f9fa', color: '#6b7280', border: '1.5px solid #e8eaed', borderRadius: 8, padding: '9px', cursor: 'pointer', fontSize: 13 }}
+                style={{ flex: 1, background: 'var(--box)', color: 'var(--sub)', border: '1.5px solid var(--edge)', borderRadius: 8, padding: '9px', cursor: 'pointer', fontSize: 13 }}
               >
                 マージせず確定
               </button>
             </div>
-            <button onClick={() => { setMergeCandidate(null); { setPendingPlace(null); setPendingPhotoUrl(null); }; }} style={{ width: '100%', marginTop: 6, background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: 12 }}>
+            <button onClick={() => { setMergeCandidate(null); { setPendingPlace(null); setPendingPhotoUrl(null); }; }} style={{ width: '100%', marginTop: 6, background: 'none', border: 'none', color: 'var(--sub)', cursor: 'pointer', fontSize: 12 }}>
               キャンセル
             </button>
           </div>
@@ -777,7 +777,7 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
               onChange={e => { if (e.target.files) void addPhotoFiles(e.target.files); e.target.value = ''; }}
             />
             {(photoDragOver || uploadingPhoto) && (
-              <div style={{ position: 'absolute', inset: 0, background: 'rgba(37,99,235,0.78)', border: '2px dashed #fff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 14, fontWeight: 700, pointerEvents: 'none' }}>
+              <div style={{ position: 'absolute', inset: 0, background: 'rgba(37,99,235,0.78)', border: '2px dashed var(--panel)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 14, fontWeight: 700, pointerEvents: 'none' }}>
                 {uploadingPhoto ? '⏳ 写真を登録中…' : '📷 ここにドロップして写真を登録'}
               </div>
             )}
@@ -796,7 +796,7 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
             {!pickModeActive && !pendingPlace && !detailEditing && (
               <button
                 onClick={handleEnterPickMode}
-                style={{ width: '100%', background: '#f8faff', color: '#2563eb', border: '1.5px dashed #bfdbfe', borderRadius: 8, padding: '9px', fontSize: 13, fontWeight: 600, cursor: 'pointer', marginBottom: 12 }}
+                style={{ width: '100%', background: 'var(--box)', color: 'var(--accent)', border: '1.5px dashed var(--line)', borderRadius: 8, padding: '9px', fontSize: 13, fontWeight: 600, cursor: 'pointer', marginBottom: 12 }}
               >
                 🗺 地図で場所を確定する
               </button>
@@ -817,21 +817,21 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
               </div>
             ) : (
               <>
-                <h2 style={{ color: '#1f2937', fontSize: 18, marginBottom: 6 }}>{selected.name}</h2>
+                <h2 style={{ color: 'var(--fg)', fontSize: 18, marginBottom: 6 }}>{selected.name}</h2>
                 <div style={{ display: 'flex', gap: 8, marginBottom: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span style={{ color: '#2563eb', fontSize: 12, background: '#eff6ff', borderRadius: 4, padding: '2px 10px', fontWeight: 500 }}>{selected.category}</span>
+                  <span style={{ color: 'var(--accent)', fontSize: 12, background: 'var(--tint)', borderRadius: 4, padding: '2px 10px', fontWeight: 500 }}>{selected.category}</span>
                   {editingCount ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <input
                         type="number" min={0} value={editCountVal}
                         onChange={e => setEditCountVal(Number(e.target.value))}
                         onKeyDown={e => { if (e.key === 'Enter') saveVisitCount(); if (e.key === 'Escape') setEditingCount(false); }}
-                        style={{ width: 64, background: '#f8f9fa', border: '1.5px solid #f59e0b', borderRadius: 6, padding: '3px 8px', fontSize: 14, color: '#1f2937', outline: 'none' }}
+                        style={{ width: 64, background: 'var(--box)', border: '1.5px solid #f59e0b', borderRadius: 6, padding: '3px 8px', fontSize: 14, color: 'var(--fg)', outline: 'none' }}
                         autoFocus
                       />
-                      <span style={{ color: '#6b7280', fontSize: 13 }}>回</span>
+                      <span style={{ color: 'var(--sub)', fontSize: 13 }}>回</span>
                       <button onClick={saveVisitCount} style={{ background: '#f59e0b', color: '#fff', border: 'none', borderRadius: 6, padding: '3px 10px', cursor: 'pointer', fontSize: 12, fontWeight: 700 }}>保存</button>
-                      <button onClick={() => setEditingCount(false)} style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: 12 }}>✕</button>
+                      <button onClick={() => setEditingCount(false)} style={{ background: 'none', border: 'none', color: 'var(--sub)', cursor: 'pointer', fontSize: 12 }}>✕</button>
                     </div>
                   ) : (
                     <button
@@ -843,34 +843,34 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
                     </button>
                   )}
                 </div>
-                {selected.description && <p style={{ color: '#6b7280', fontSize: 14, lineHeight: 1.7, marginBottom: 16 }}>{selected.description}</p>}
+                {selected.description && <p style={{ color: 'var(--sub)', fontSize: 14, lineHeight: 1.7, marginBottom: 16 }}>{selected.description}</p>}
               </>
             )}
 
-            <div style={{ borderTop: '1px solid #f3f4f6', paddingTop: 16 }}>
+            <div style={{ borderTop: '1px solid var(--edge)', paddingTop: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <p style={{ color: '#9ca3af', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600 }}>来訪履歴 ({visits.length}件)</p>
+                <p style={{ color: 'var(--sub)', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600 }}>来訪履歴 ({visits.length}件)</p>
                 {visits.length > 1 && (
                   <button
                     onClick={handleDeduplicateVisits}
-                    style={{ background: '#fff7ed', color: '#c2410c', border: '1.5px solid #fed7aa', borderRadius: 6, padding: '3px 8px', cursor: 'pointer', fontSize: 11, fontWeight: 600 }}
+                    style={{ background: 'var(--warn-bg)', color: 'var(--warn)', border: '1.5px solid var(--warn-bg)', borderRadius: 6, padding: '3px 8px', cursor: 'pointer', fontSize: 11, fontWeight: 600 }}
                   >
                     🧹 重複削除
                   </button>
                 )}
               </div>
-              {visits.length === 0 && <p style={{ color: '#9ca3af', fontSize: 14 }}>履歴なし</p>}
+              {visits.length === 0 && <p style={{ color: 'var(--sub)', fontSize: 14 }}>履歴なし</p>}
               {visits.slice(0, 50).map(v => (
-                <div key={v.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '8px 0', borderBottom: '1px solid #f3f4f6' }}>
+                <div key={v.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '8px 0', borderBottom: '1px solid var(--edge)' }}>
                   <div style={{ flex: 1 }}>
-                    <span style={{ color: '#374151', fontSize: 14 }}>
+                    <span style={{ color: 'var(--fg)', fontSize: 14 }}>
                       {new Date(v.timestamp).toLocaleDateString('ja-JP', { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short' })}
                     </span>
-                    {v.notes && <p style={{ color: '#9ca3af', fontSize: 13, marginTop: 2 }}>{v.notes}</p>}
+                    {v.notes && <p style={{ color: 'var(--sub)', fontSize: 13, marginTop: 2 }}>{v.notes}</p>}
                   </div>
                   <button
                     onClick={() => handleDeleteVisit(v.id!)}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#d1d5db', fontSize: 14, padding: '2px 4px', flexShrink: 0 }}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--sub)', fontSize: 14, padding: '2px 4px', flexShrink: 0 }}
                     title="この訪問を削除"
                   >🗑</button>
                 </div>
@@ -885,17 +885,17 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
   // ========== 一覧画面 ==========
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <div style={{ padding: '12px 16px', borderBottom: '1px solid #e8eaed' }}>
+      <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--edge)' }}>
         <input style={s.search} placeholder="スポットを検索..." value={search} onChange={e => setSearch(e.target.value)} />
         <div style={{ display: 'flex', gap: 6, marginBottom: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ color: '#9ca3af', fontSize: 11, fontWeight: 600 }}>並順:</span>
+          <span style={{ color: 'var(--sub)', fontSize: 11, fontWeight: 600 }}>並順:</span>
           {(['visitCount', 'category', 'year'] as const).map(key => (
             <button key={key} onClick={() => {
               if (sortKey === key) setSortAsc(a => !a);
               else { setSortKey(key); setSortAsc(false); }
             }} style={{
-              background: sortKey === key ? '#2563eb' : '#f3f4f6',
-              color: sortKey === key ? '#fff' : '#6b7280',
+              background: sortKey === key ? 'var(--accent)' : 'var(--box)',
+              color: sortKey === key ? 'var(--ink)' : 'var(--sub)',
               border: 'none', borderRadius: 20, padding: '4px 10px', fontSize: 12, fontWeight: 500, cursor: 'pointer',
             }}>
               {key === 'visitCount' ? '来訪回数' : key === 'category' ? 'カテゴリ' : '最終訪問'}
@@ -904,12 +904,12 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
           ))}
         </div>
         <div style={{ display: 'flex', gap: 6, marginBottom: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ color: '#9ca3af', fontSize: 11, fontWeight: 600 }}>絞込:</span>
+          <span style={{ color: 'var(--sub)', fontSize: 11, fontWeight: 600 }}>絞込:</span>
           {years.length > 0 && (
             <select
               value={filterYear ?? ''}
               onChange={e => setFilterYear(e.target.value ? Number(e.target.value) : null)}
-              style={{ background: filterYear ? '#fef3c7' : '#f3f4f6', color: filterYear ? '#92400e' : '#6b7280', border: 'none', borderRadius: 20, padding: '4px 10px', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}
+              style={{ background: filterYear ? 'var(--warn-bg)' : 'var(--box)', color: filterYear ? 'var(--warn)' : 'var(--sub)', border: 'none', borderRadius: 20, padding: '4px 10px', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}
             >
               <option value=''>全年</option>
               {years.map(y => <option key={y} value={y}>{y}年</option>)}
@@ -918,7 +918,7 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
           <select
             value={filterCategory ?? ''}
             onChange={e => setFilterCategory(e.target.value || null)}
-            style={{ background: filterCategory ? '#eff6ff' : '#f3f4f6', color: filterCategory ? '#1d4ed8' : '#6b7280', border: 'none', borderRadius: 20, padding: '4px 10px', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}
+            style={{ background: filterCategory ? 'var(--tint)' : 'var(--box)', color: filterCategory ? 'var(--accent)' : 'var(--sub)', border: 'none', borderRadius: 20, padding: '4px 10px', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}
           >
             <option value=''>全カテゴリ</option>
             {usedCategories.map(([c, n]) => <option key={c} value={c}>{c}（{n}）</option>)}
@@ -926,30 +926,30 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
           {(filterYear !== null || filterCategory !== null) && (
             <button
               onClick={() => { setFilterYear(null); setFilterCategory(null); }}
-              style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: 12, fontWeight: 600, padding: '2px 4px' }}
+              style={{ background: 'none', border: 'none', color: 'var(--danger)', cursor: 'pointer', fontSize: 12, fontWeight: 600, padding: '2px 4px' }}
             >✕ 解除</button>
           )}
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-          <p style={{ color: '#9ca3af', fontSize: 12 }}>{filtered.length}件のスポット</p>
+          <p style={{ color: 'var(--sub)', fontSize: 12 }}>{filtered.length}件のスポット</p>
           <div style={{ display: 'flex', gap: 6 }}>
             <button
               onClick={handleAutoCategorize}
               disabled={autoCategorizing}
               title="名前からコンビニ・ガソリンスタンド・SA/PAを自動分類（誤分類の修正も含む・実行前に内訳を確認できます）"
-              style={{ background: '#eff6ff', color: '#1d4ed8', border: '1.5px solid #bfdbfe', borderRadius: 8, padding: '5px 10px', cursor: 'pointer', fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap', opacity: autoCategorizing ? 0.6 : 1 }}
+              style={{ background: 'var(--tint)', color: 'var(--accent)', border: '1.5px solid var(--line)', borderRadius: 8, padding: '5px 10px', cursor: 'pointer', fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap', opacity: autoCategorizing ? 0.6 : 1 }}
             >
               {autoCategorizing ? '分類中...' : '🪄 自動分類'}
             </button>
             <button
               onClick={openMergePreview}
-              style={{ background: '#fff7ed', color: '#c2410c', border: '1.5px solid #fed7aa', borderRadius: 8, padding: '5px 10px', cursor: 'pointer', fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap' }}
+              style={{ background: 'var(--warn-bg)', color: 'var(--warn)', border: '1.5px solid var(--warn-bg)', borderRadius: 8, padding: '5px 10px', cursor: 'pointer', fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap' }}
             >
               🔀 重複マージ
             </button>
             <button
               onClick={openProximityWizard}
-              style={{ background: '#f0fdf4', color: '#15803d', border: '1.5px solid #86efac', borderRadius: 8, padding: '5px 10px', cursor: 'pointer', fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap' }}
+              style={{ background: 'var(--ok-bg)', color: 'var(--ok)', border: '1.5px solid #86efac', borderRadius: 8, padding: '5px 10px', cursor: 'pointer', fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap' }}
             >
               📍 近接マージ
             </button>
@@ -958,9 +958,9 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
       </div>
 
       <div style={{ flex: 1, overflowY: 'auto' }}>
-        {loading && <div style={{ padding: 20, color: '#9ca3af' }}>読み込み中...</div>}
+        {loading && <div style={{ padding: 20, color: 'var(--sub)' }}>読み込み中...</div>}
         {!loading && filtered.length === 0 && (
-          <p style={{ color: '#9ca3af', textAlign: 'center', marginTop: 40, fontSize: 14 }}>
+          <p style={{ color: 'var(--sub)', textAlign: 'center', marginTop: 40, fontSize: 14 }}>
             スポットがありません<br />CSVをインポートしてください
           </p>
         )}
@@ -983,12 +983,12 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
                         onKeyDown={e => { if (e.key === 'Enter') saveInlineEdit(lm); if (e.key === 'Escape') setEditingId(null); }}
                         onClick={e => e.stopPropagation()} style={s.inlineInput} />
                     ) : (
-                      <span style={{ color: '#1f2937', fontWeight: 600, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, marginRight: 4 }}>{lm.name}</span>
+                      <span style={{ color: 'var(--fg)', fontWeight: 600, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, marginRight: 4 }}>{lm.name}</span>
                     )}
                     <div style={{ display: 'flex', gap: 3, alignItems: 'center', flexShrink: 0 }}>
                       {editingId === lm.id ? (
                         <>
-                          <button onClick={e => { e.stopPropagation(); saveInlineEdit(lm); }} style={{ ...s.iconBtn, color: '#16a34a', fontWeight: 700 }} title="保存">✓</button>
+                          <button onClick={e => { e.stopPropagation(); saveInlineEdit(lm); }} style={{ ...s.iconBtn, color: 'var(--ok)', fontWeight: 700 }} title="保存">✓</button>
                           <button onClick={e => { e.stopPropagation(); setEditingId(null); }} style={s.iconBtn} title="キャンセル">✕</button>
                         </>
                       ) : (
@@ -1005,15 +1005,15 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
                       value={editCategory}
                       onChange={e => setEditCategory(e.target.value)}
                       onClick={e => e.stopPropagation()}
-                      style={{ background: '#eff6ff', color: '#1d4ed8', border: '1.5px solid #bfdbfe', borderRadius: 6, padding: '2px 6px', fontSize: 12, cursor: 'pointer' }}
+                      style={{ background: 'var(--tint)', color: 'var(--accent)', border: '1.5px solid var(--line)', borderRadius: 6, padding: '2px 6px', fontSize: 12, cursor: 'pointer' }}
                     >
                       {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
                   ) : (
-                    <span style={{ color: '#2563eb', fontSize: 11, background: '#eff6ff', borderRadius: 4, padding: '1px 6px', fontWeight: 500 }}>{lm.category}</span>
+                    <span style={{ color: 'var(--accent)', fontSize: 11, background: 'var(--tint)', borderRadius: 4, padding: '1px 6px', fontWeight: 500 }}>{lm.category}</span>
                   )}
                   {lm.description && (
-                    <p style={{ color: '#9ca3af', fontSize: 12, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lm.description}</p>
+                    <p style={{ color: 'var(--sub)', fontSize: 12, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lm.description}</p>
                   )}
                 </div>
               </div>
@@ -1025,25 +1025,25 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
       {/* 一括マージ プレビューモーダル */}
       {mergePreview && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.4)' }} onClick={() => !bulkMerging && setMergePreview(null)}>
-          <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', background: '#fff', borderRadius: 14, padding: 20, width: 340, maxHeight: '80vh', display: 'flex', flexDirection: 'column', boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }} onClick={e => e.stopPropagation()}>
+          <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', background: 'var(--panel)', borderRadius: 14, padding: 20, width: 340, maxHeight: '80vh', display: 'flex', flexDirection: 'column', boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h3 style={{ color: '#1f2937', fontSize: 15, fontWeight: 700 }}>🔀 重複マージの確認</h3>
-              <button onClick={() => setMergePreview(null)} disabled={bulkMerging} style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: 18 }}>✕</button>
+              <h3 style={{ color: 'var(--fg)', fontSize: 15, fontWeight: 700 }}>🔀 重複マージの確認</h3>
+              <button onClick={() => setMergePreview(null)} disabled={bulkMerging} style={{ background: 'none', border: 'none', color: 'var(--sub)', cursor: 'pointer', fontSize: 18 }}>✕</button>
             </div>
-            <p style={{ color: '#6b7280', fontSize: 12, marginBottom: 12 }}>
+            <p style={{ color: 'var(--sub)', fontSize: 12, marginBottom: 12 }}>
               以下 {mergePreview.length} グループをマージします（各グループの最上位に統合）
             </p>
             <div style={{ overflowY: 'auto', flex: 1, marginBottom: 16 }}>
               {mergePreview.map((group, i) => (
-                <div key={i} style={{ marginBottom: 12, padding: 10, background: '#f8f9fa', borderRadius: 8, border: '1px solid #e8eaed' }}>
+                <div key={i} style={{ marginBottom: 12, padding: 10, background: 'var(--box)', borderRadius: 8, border: '1px solid var(--edge)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
                     <span style={{ color: '#22c55e', fontSize: 13, fontWeight: 700 }}>✓ {group[0].name}</span>
                     <span style={{ color: '#f59e0b', fontSize: 12, fontWeight: 700 }}>→ {group.reduce((s, x) => s + x.visitCount, 0)}回</span>
                   </div>
                   {group.slice(1).map(dup => (
                     <div key={dup.id} style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 8 }}>
-                      <span style={{ color: '#ef4444', fontSize: 12 }}>🗑 {dup.name}</span>
-                      <span style={{ color: '#9ca3af', fontSize: 11 }}>({dup.visitCount}回)</span>
+                      <span style={{ color: 'var(--danger)', fontSize: 12 }}>🗑 {dup.name}</span>
+                      <span style={{ color: 'var(--sub)', fontSize: 11 }}>({dup.visitCount}回)</span>
                     </div>
                   ))}
                 </div>
@@ -1051,7 +1051,7 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
             </div>
             <button
               onClick={executeBulkMerge} disabled={bulkMerging}
-              style={{ width: '100%', background: bulkMerging ? '#f3f4f6' : '#f59e0b', color: bulkMerging ? '#9ca3af' : '#fff', border: 'none', borderRadius: 8, padding: '11px', fontWeight: 700, fontSize: 14, cursor: bulkMerging ? 'not-allowed' : 'pointer' }}
+              style={{ width: '100%', background: bulkMerging ? 'var(--box)' : '#f59e0b', color: bulkMerging ? 'var(--sub)' : '#fff', border: 'none', borderRadius: 8, padding: '11px', fontWeight: 700, fontSize: 14, cursor: bulkMerging ? 'not-allowed' : 'pointer' }}
             >
               {bulkMerging ? 'マージ中...' : `${mergePreview.reduce((s, g) => s + g.length - 1, 0)}件を削除してマージ実行`}
             </button>
@@ -1063,21 +1063,21 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
         const group = proxGroups[proxIdx];
         return (
           <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.4)' }}>
-            <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', background: '#fff', borderRadius: 14, padding: 20, width: 340, boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }}>
+            <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', background: 'var(--panel)', borderRadius: 14, padding: 20, width: 340, boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                <h3 style={{ color: '#1f2937', fontSize: 15, fontWeight: 700 }}>📍 近接マージ</h3>
-                <span style={{ color: '#9ca3af', fontSize: 12 }}>{proxIdx + 1} / {proxGroups.length}グループ</span>
+                <h3 style={{ color: 'var(--fg)', fontSize: 15, fontWeight: 700 }}>📍 近接マージ</h3>
+                <span style={{ color: 'var(--sub)', fontSize: 12 }}>{proxIdx + 1} / {proxGroups.length}グループ</span>
               </div>
-              <p style={{ color: '#6b7280', fontSize: 12, marginBottom: 12 }}>100m以内に複数のスポットがあります</p>
+              <p style={{ color: 'var(--sub)', fontSize: 12, marginBottom: 12 }}>100m以内に複数のスポットがあります</p>
 
-              <p style={{ color: '#9ca3af', fontSize: 11, marginBottom: 8 }}>★をタップで主スポットを変更 · チェックでマージ対象を選択</p>
+              <p style={{ color: 'var(--sub)', fontSize: 11, marginBottom: 8 }}>★をタップで主スポットを変更 · チェックでマージ対象を選択</p>
               {/* グループ内スポット一覧 */}
               <div style={{ marginBottom: 14 }}>
                 {group.map(lm => {
                   const isKeep    = lm.id === proxKeepId;
                   const isChecked = !isKeep && proxSelected.has(lm.id!);
                   return (
-                    <div key={lm.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', background: isKeep ? '#f0fdf4' : isChecked ? '#fff1f2' : '#f8f9fa', borderRadius: 8, marginBottom: 6, border: isKeep ? '1.5px solid #86efac' : isChecked ? '1.5px solid #fca5a5' : '1.5px solid #e8eaed' }}>
+                    <div key={lm.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', background: isKeep ? 'var(--ok-bg)' : isChecked ? 'var(--danger-bg)' : 'var(--box)', borderRadius: 8, marginBottom: 6, border: isKeep ? '1.5px solid #86efac' : isChecked ? '1.5px solid #fca5a5' : '1.5px solid var(--edge)' }}>
                       {/* 主スポット選択ボタン */}
                       <button
                         onClick={() => {
@@ -1091,11 +1091,11 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
                       >★</button>
                       {lm.photos[0] && <img src={thumbOf(lm.photos[0])} loading="lazy" style={{ width: 36, height: 36, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }} />}
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <p style={{ color: '#1f2937', fontSize: 13, fontWeight: isKeep ? 700 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lm.name}</p>
-                        <p style={{ color: '#9ca3af', fontSize: 11 }}>{lm.visitCount}回{!isKeep && ` · ${Math.round(haversineKm(group[0], lm) * 1000)}m`}</p>
+                        <p style={{ color: 'var(--fg)', fontSize: 13, fontWeight: isKeep ? 700 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lm.name}</p>
+                        <p style={{ color: 'var(--sub)', fontSize: 11 }}>{lm.visitCount}回{!isKeep && ` · ${Math.round(haversineKm(group[0], lm) * 1000)}m`}</p>
                       </div>
                       {isKeep ? (
-                        <span style={{ color: '#15803d', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>主</span>
+                        <span style={{ color: 'var(--ok)', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>主</span>
                       ) : (
                         <input
                           type="checkbox" checked={isChecked}
@@ -1109,7 +1109,7 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
                 })}
               </div>
 
-              <p style={{ color: '#6b7280', fontSize: 12, marginBottom: 12, textAlign: 'center' }}>
+              <p style={{ color: 'var(--sub)', fontSize: 12, marginBottom: 12, textAlign: 'center' }}>
                 マージ後: <strong>{group.find(x => x.id === proxKeepId)?.name}</strong> — 来訪 {[...group.filter(x => x.id === proxKeepId || proxSelected.has(x.id!))].reduce((s, x) => s + x.visitCount, 0)}回
               </p>
               {proxDone > 0 && <p style={{ color: '#22c55e', fontSize: 11, textAlign: 'center', marginBottom: 8 }}>{proxDone}グループ処理済み</p>}
@@ -1117,18 +1117,18 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   onClick={handleProxMerge} disabled={proxMerging}
-                  style={{ flex: 2, background: proxMerging ? '#f3f4f6' : '#22c55e', color: proxMerging ? '#9ca3af' : '#fff', border: 'none', borderRadius: 8, padding: '10px', fontWeight: 700, fontSize: 13, cursor: proxMerging ? 'not-allowed' : 'pointer' }}
+                  style={{ flex: 2, background: proxMerging ? 'var(--box)' : '#22c55e', color: proxMerging ? 'var(--sub)' : '#fff', border: 'none', borderRadius: 8, padding: '10px', fontWeight: 700, fontSize: 13, cursor: proxMerging ? 'not-allowed' : 'pointer' }}
                 >
                   {proxMerging ? 'マージ中...' : 'マージ'}
                 </button>
                 <button
                   onClick={handleProxSkip} disabled={proxMerging}
-                  style={{ flex: 1, background: '#f8f9fa', color: '#6b7280', border: '1.5px solid #e8eaed', borderRadius: 8, padding: '10px', cursor: 'pointer', fontSize: 13 }}
+                  style={{ flex: 1, background: 'var(--box)', color: 'var(--sub)', border: '1.5px solid var(--edge)', borderRadius: 8, padding: '10px', cursor: 'pointer', fontSize: 13 }}
                 >
                   スキップ
                 </button>
               </div>
-              <button onClick={() => setProxGroups(null)} disabled={proxMerging} style={{ width: '100%', marginTop: 8, background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: 12 }}>
+              <button onClick={() => setProxGroups(null)} disabled={proxMerging} style={{ width: '100%', marginTop: 8, background: 'none', border: 'none', color: 'var(--sub)', cursor: 'pointer', fontSize: 12 }}>
                 終了
               </button>
             </div>
@@ -1140,11 +1140,11 @@ export default function LandmarksPanel({ userId, active, onFocus, onCountChange,
 }
 
 const s: Record<string, React.CSSProperties> = {
-  search: { width: '100%', background: '#f8f9fa', color: '#1f2937', border: '1.5px solid #e8eaed', borderRadius: 8, padding: '8px 12px', fontSize: 14, outline: 'none', marginBottom: 8 },
-  card: { padding: '14px 16px', cursor: 'pointer', borderBottom: '1px solid #f3f4f6', transition: 'background 0.12s' },
+  search: { width: '100%', background: 'var(--box)', color: 'var(--fg)', border: '1.5px solid var(--edge)', borderRadius: 8, padding: '8px 12px', fontSize: 14, outline: 'none', marginBottom: 8 },
+  card: { padding: '14px 16px', cursor: 'pointer', borderBottom: '1px solid var(--edge)', transition: 'background 0.12s' },
   iconBtn: { background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, padding: '1px 3px', opacity: 0.6 },
-  linkBtn: { background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', fontSize: 13, fontWeight: 500 },
-  editInput: { width: '100%', background: '#f8f9fa', color: '#1f2937', border: '1.5px solid #e8eaed', borderRadius: 8, padding: '10px 12px', fontSize: 14, outline: 'none', display: 'block' },
-  inlineInput: { flex: 1, background: '#f8f9fa', color: '#1f2937', border: '1.5px solid #2563eb', borderRadius: 6, padding: '2px 8px', fontSize: 14, outline: 'none', marginRight: 4 },
-  cancelBtn: { flex: 1, background: '#f8f9fa', color: '#6b7280', border: '1.5px solid #e8eaed', borderRadius: 8, padding: '9px', cursor: 'pointer', fontSize: 14 },
+  linkBtn: { background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: 13, fontWeight: 500 },
+  editInput: { width: '100%', background: 'var(--box)', color: 'var(--fg)', border: '1.5px solid var(--edge)', borderRadius: 8, padding: '10px 12px', fontSize: 14, outline: 'none', display: 'block' },
+  inlineInput: { flex: 1, background: 'var(--box)', color: 'var(--fg)', border: '1.5px solid var(--accent)', borderRadius: 6, padding: '2px 8px', fontSize: 14, outline: 'none', marginRight: 4 },
+  cancelBtn: { flex: 1, background: 'var(--box)', color: 'var(--sub)', border: '1.5px solid var(--edge)', borderRadius: 8, padding: '9px', cursor: 'pointer', fontSize: 14 },
 };

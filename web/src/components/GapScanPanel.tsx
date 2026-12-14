@@ -157,12 +157,12 @@ export default function GapScanPanel({ open, onClose, routes, onSelectRoute, onU
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.3)' }} onClick={onClose}>
       <div
-        style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', background: '#fff', borderRadius: 14, padding: 24, width: 560, maxWidth: '92vw', maxHeight: '80vh', display: 'flex', flexDirection: 'column', boxShadow: '0 8px 32px rgba(0,0,0,0.18)' }}
+        style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', background: 'var(--panel)', borderRadius: 14, padding: 24, width: 560, maxWidth: '92vw', maxHeight: '80vh', display: 'flex', flexDirection: 'column', boxShadow: '0 8px 32px rgba(0,0,0,0.18)' }}
         onClick={e => e.stopPropagation()}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <h3 style={{ color: '#1f2937', fontSize: 16, fontWeight: 700 }}>🩹 ギャップ点検 — 飛びが残っているルート</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: 18 }}>✕</button>
+          <h3 style={{ color: 'var(--fg)', fontSize: 16, fontWeight: 700 }}>🩹 ギャップ点検 — 飛びが残っているルート</h3>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--sub)', cursor: 'pointer', fontSize: 18 }}>✕</button>
         </div>
 
         {loadingCount > 0 && (
@@ -175,36 +175,36 @@ export default function GapScanPanel({ open, onClose, routes, onSelectRoute, onU
           <button
             onClick={handleRepairAll}
             disabled={batchRunning || repairingId != null || repairTargets.length === 0}
-            style={{ padding: '8px 14px', fontSize: 13, fontWeight: 600, background: repairTargets.length > 0 ? '#2563eb' : '#e5e7eb', color: repairTargets.length > 0 ? '#fff' : '#9ca3af', border: 'none', borderRadius: 8, cursor: repairTargets.length > 0 ? 'pointer' : 'default' }}
+            style={{ padding: '8px 14px', fontSize: 13, fontWeight: 600, background: repairTargets.length > 0 ? 'var(--accent)' : 'var(--edge)', color: repairTargets.length > 0 ? 'var(--ink)' : 'var(--sub)', border: 'none', borderRadius: 8, cursor: repairTargets.length > 0 ? 'pointer' : 'default' }}
           >
             {batchRunning ? '修復中...' : `⚡ 一括自動修復（${repairTargets.length}件）`}
           </button>
-          <label style={{ fontSize: 12, color: '#6b7280', display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+          <label style={{ fontSize: 12, color: 'var(--sub)', display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
             <input type="checkbox" checked={showOkRoutes} onChange={e => setShowOkRoutes(e.target.checked)} />
             「直線でOK」済みも表示（{okCount}件）
           </label>
         </div>
 
-        {batchStatus && <p style={{ color: '#2563eb', fontSize: 12, marginBottom: 8 }}>{batchStatus}</p>}
+        {batchStatus && <p style={{ color: 'var(--accent)', fontSize: 12, marginBottom: 8 }}>{batchStatus}</p>}
 
-        <div style={{ flex: 1, overflowY: 'auto', borderTop: '1px solid #f3f4f6' }}>
+        <div style={{ flex: 1, overflowY: 'auto', borderTop: '1px solid var(--edge)' }}>
           {visibleRows.length === 0 ? (
-            <p style={{ color: '#9ca3af', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>
+            <p style={{ color: 'var(--sub)', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>
               {rows.length === 0 ? '🎉 ギャップが残っているルートはありません' : 'すべて「直線でOK」にマーク済みです'}
             </p>
           ) : visibleRows.map(({ route, stats }) => (
-            <div key={route.id} style={{ padding: '10px 4px', borderBottom: '1px solid #f3f4f6', opacity: route.gapsOk ? 0.55 : 1 }}>
+            <div key={route.id} style={{ padding: '10px 4px', borderBottom: '1px solid var(--edge)', opacity: route.gapsOk ? 0.55 : 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: '#1f2937', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--fg)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {route.gapsOk && <span title="直線でOKとしてマーク済み">✓ </span>}
                     {route.name || '（無名）'}
                   </div>
-                  <div style={{ fontSize: 11, color: '#9ca3af' }}>
+                  <div style={{ fontSize: 11, color: 'var(--sub)' }}>
                     {formatDate(route.startTime)} ・ ギャップ{stats.count}か所 ・ 最大{stats.maxKm.toFixed(1)}km ・ 計{stats.totalKm.toFixed(1)}km
                   </div>
                   {lastResult[route.id!] && (
-                    <div style={{ fontSize: 11, color: '#16a34a', marginTop: 2 }}>{lastResult[route.id!]}</div>
+                    <div style={{ fontSize: 11, color: 'var(--ok)', marginTop: 2 }}>{lastResult[route.id!]}</div>
                   )}
                 </div>
                 <button
@@ -220,7 +220,7 @@ export default function GapScanPanel({ open, onClose, routes, onSelectRoute, onU
                     onClick={() => handleRestore(route)}
                     disabled={batchRunning || repairingId != null}
                     title="修復前の点列に戻す（もう一度押すと修復後に戻る）"
-                    style={{ padding: '5px 10px', fontSize: 12, background: '#fff7ed', color: '#c2410c', border: '1.5px solid #fed7aa', borderRadius: 6, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                    style={{ padding: '5px 10px', fontSize: 12, background: 'var(--warn-bg)', color: 'var(--warn)', border: '1.5px solid var(--warn-bg)', borderRadius: 6, cursor: 'pointer', whiteSpace: 'nowrap' }}
                   >
                     ↩ 戻す
                   </button>
@@ -228,14 +228,14 @@ export default function GapScanPanel({ open, onClose, routes, onSelectRoute, onU
                 <button
                   onClick={() => { onSelectRoute(route); onClose(); }}
                   title="地図で開く"
-                  style={{ padding: '5px 10px', fontSize: 12, background: '#f3f4f6', color: '#374151', border: '1.5px solid #e8eaed', borderRadius: 6, cursor: 'pointer' }}
+                  style={{ padding: '5px 10px', fontSize: 12, background: 'var(--box)', color: 'var(--fg)', border: '1.5px solid var(--edge)', borderRadius: 6, cursor: 'pointer' }}
                 >
                   🗺 開く
                 </button>
                 <button
                   onClick={() => handleToggleOk(route)}
                   title={route.gapsOk ? '「直線でOK」を解除' : 'フェリー等の意図的な直線として点検対象から外す'}
-                  style={{ padding: '5px 10px', fontSize: 12, background: route.gapsOk ? '#eff6ff' : '#f3f4f6', color: route.gapsOk ? '#2563eb' : '#374151', border: '1.5px solid #e8eaed', borderRadius: 6, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                  style={{ padding: '5px 10px', fontSize: 12, background: route.gapsOk ? 'var(--tint)' : 'var(--box)', color: route.gapsOk ? 'var(--accent)' : 'var(--fg)', border: '1.5px solid var(--edge)', borderRadius: 6, cursor: 'pointer', whiteSpace: 'nowrap' }}
                 >
                   {route.gapsOk ? '↩ 解除' : '✓ 直線でOK'}
                 </button>
@@ -244,7 +244,7 @@ export default function GapScanPanel({ open, onClose, routes, onSelectRoute, onU
           ))}
         </div>
 
-        <p style={{ color: '#9ca3af', fontSize: 11, marginTop: 10, lineHeight: 1.6 }}>
+        <p style={{ color: 'var(--sub)', fontSize: 11, marginTop: 10, lineHeight: 1.6 }}>
           0.3km以上離れた連続点を「ギャップ」として検出します。海上・フェリー航路は自動判定で直線のまま残ります（正常）。
           修復しても残る箇所は「🗺 開く」→「🛣️ 記録クリーンアップ」で⚠位置を確認し、「✂️ 区間修正」で手動修復できます。
         </p>

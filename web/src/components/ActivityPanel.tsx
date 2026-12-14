@@ -58,7 +58,7 @@ function StatSection({
     <div style={{ marginBottom: 28 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
         <span style={{ fontSize: 22 }}>{icon}</span>
-        <span style={{ fontSize: 15, fontWeight: 700, color: '#1f2937' }}>{title}</span>
+        <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--fg)' }}>{title}</span>
         <span style={{ fontSize: 11, background: color + '22', color, borderRadius: 6, padding: '2px 8px', fontWeight: 600 }}>
           {stats.total.km.toFixed(1)} km 累計
         </span>
@@ -68,18 +68,18 @@ function StatSection({
         {PERIODS.map(({ key, label }) => {
           const p = stats[key];
           return (
-            <div key={key} style={{ background: '#fff', borderRadius: 10, padding: '12px 10px', border: '1px solid #e8eaed', textAlign: 'center' }}>
-              <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 6, fontWeight: 600 }}>{label}</div>
+            <div key={key} style={{ background: 'var(--panel)', borderRadius: 10, padding: '12px 10px', border: '1px solid var(--edge)', textAlign: 'center' }}>
+              <div style={{ fontSize: 11, color: 'var(--sub)', marginBottom: 6, fontWeight: 600 }}>{label}</div>
               <div style={{ fontSize: 16, fontWeight: 800, color, marginBottom: 2 }}>{p.km.toFixed(1)}</div>
-              <div style={{ fontSize: 10, color: '#9ca3af' }}>km</div>
-              <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid #f3f4f6' }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#6b7280' }}>{p.calories.toLocaleString()}</div>
-                <div style={{ fontSize: 10, color: '#9ca3af' }}>kcal</div>
+              <div style={{ fontSize: 10, color: 'var(--sub)' }}>km</div>
+              <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--edge)' }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--sub)' }}>{p.calories.toLocaleString()}</div>
+                <div style={{ fontSize: 10, color: 'var(--sub)' }}>kcal</div>
               </div>
               {showSteps && p.steps != null && (
                 <div style={{ marginTop: 4 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#6b7280' }}>{p.steps.toLocaleString()}</div>
-                  <div style={{ fontSize: 10, color: '#9ca3af' }}>歩</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--sub)' }}>{p.steps.toLocaleString()}</div>
+                  <div style={{ fontSize: 10, color: 'var(--sub)' }}>歩</div>
                 </div>
               )}
             </div>
@@ -88,25 +88,25 @@ function StatSection({
       </div>
 
       {/* 詳細テーブル */}
-      <div style={{ marginTop: 12, background: '#fff', borderRadius: 10, border: '1px solid #e8eaed', overflow: 'hidden' }}>
+      <div style={{ marginTop: 12, background: 'var(--panel)', borderRadius: 10, border: '1px solid var(--edge)', overflow: 'hidden' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
           <thead>
-            <tr style={{ background: '#f8f9fa' }}>
-              <th style={{ padding: '8px 12px', textAlign: 'left', color: '#9ca3af', fontWeight: 600 }}>期間</th>
-              <th style={{ padding: '8px 10px', textAlign: 'right', color: '#9ca3af', fontWeight: 600 }}>距離</th>
-              <th style={{ padding: '8px 10px', textAlign: 'right', color: '#9ca3af', fontWeight: 600 }}>消費</th>
-              {showSteps && <th style={{ padding: '8px 10px', textAlign: 'right', color: '#9ca3af', fontWeight: 600 }}>歩数</th>}
+            <tr style={{ background: 'var(--box)' }}>
+              <th style={{ padding: '8px 12px', textAlign: 'left', color: 'var(--sub)', fontWeight: 600 }}>期間</th>
+              <th style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--sub)', fontWeight: 600 }}>距離</th>
+              <th style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--sub)', fontWeight: 600 }}>消費</th>
+              {showSteps && <th style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--sub)', fontWeight: 600 }}>歩数</th>}
             </tr>
           </thead>
           <tbody>
             {PERIODS.map(({ key, label }, i) => {
               const p = stats[key];
               return (
-                <tr key={key} style={{ borderTop: i === 0 ? 'none' : '1px solid #f3f4f6' }}>
-                  <td style={{ padding: '9px 12px', color: '#374151', fontWeight: 600 }}>{label}</td>
+                <tr key={key} style={{ borderTop: i === 0 ? 'none' : '1px solid var(--edge)' }}>
+                  <td style={{ padding: '9px 12px', color: 'var(--fg)', fontWeight: 600 }}>{label}</td>
                   <td style={{ padding: '9px 10px', textAlign: 'right', color, fontWeight: 700 }}>{p.km.toFixed(2)} km</td>
-                  <td style={{ padding: '9px 10px', textAlign: 'right', color: '#6b7280' }}>{p.calories.toLocaleString()} kcal</td>
-                  {showSteps && <td style={{ padding: '9px 10px', textAlign: 'right', color: '#6b7280' }}>{(p.steps ?? 0).toLocaleString()} 歩</td>}
+                  <td style={{ padding: '9px 10px', textAlign: 'right', color: 'var(--sub)' }}>{p.calories.toLocaleString()} kcal</td>
+                  {showSteps && <td style={{ padding: '9px 10px', textAlign: 'right', color: 'var(--sub)' }}>{(p.steps ?? 0).toLocaleString()} 歩</td>}
                 </tr>
               );
             })}
@@ -135,9 +135,9 @@ export default function ActivityPanel({ open, onClose, routes }: Props) {
           <button style={s.closeBtn} onClick={onClose}>✕</button>
         </div>
 
-        <div style={{ padding: '10px 20px', background: '#f8f9fa', borderBottom: '1px solid #e8eaed', display: 'flex', gap: 16 }}>
-          <span style={{ fontSize: 12, color: '#6b7280' }}>🚶 徒歩記録: <strong style={{ color: '#22c55e' }}>{walkCount}件</strong></span>
-          <span style={{ fontSize: 12, color: '#6b7280' }}>🚲 自転車記録: <strong style={{ color: '#3b82f6' }}>{cycleCount}件</strong></span>
+        <div style={{ padding: '10px 20px', background: 'var(--box)', borderBottom: '1px solid var(--edge)', display: 'flex', gap: 16 }}>
+          <span style={{ fontSize: 12, color: 'var(--sub)' }}>🚶 徒歩記録: <strong style={{ color: '#22c55e' }}>{walkCount}件</strong></span>
+          <span style={{ fontSize: 12, color: 'var(--sub)' }}>🚲 自転車記録: <strong style={{ color: 'var(--accent)' }}>{cycleCount}件</strong></span>
         </div>
 
         <div style={{ flex: 1, overflowY: 'auto', padding: '20px 20px' }}>
@@ -156,8 +156,8 @@ export default function ActivityPanel({ open, onClose, routes }: Props) {
             showSteps={false}
           />
 
-          <div style={{ marginTop: 8, padding: '12px 14px', background: '#f8f9fa', borderRadius: 10, border: '1px solid #e8eaed' }}>
-            <p style={{ fontSize: 11, color: '#9ca3af', margin: 0, lineHeight: 1.7 }}>
+          <div style={{ marginTop: 8, padding: '12px 14px', background: 'var(--box)', borderRadius: 10, border: '1px solid var(--edge)' }}>
+            <p style={{ fontSize: 11, color: 'var(--sub)', margin: 0, lineHeight: 1.7 }}>
               ※ スマホアプリの記録タブで「徒歩」「自転車」モードを選んで記録すると集計されます。<br />
               ※ カロリー: 徒歩 60 kcal/km、自転車 40 kcal/km（推定値）<br />
               ※ 歩数: 1.3km/1000歩（推定値）
@@ -171,8 +171,8 @@ export default function ActivityPanel({ open, onClose, routes }: Props) {
 
 const s: Record<string, React.CSSProperties> = {
   overlay:  { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.25)', zIndex: 2000 },
-  panel:    { position: 'fixed', top: 0, right: 0, width: 460, height: '100vh', background: '#fff', zIndex: 2001, display: 'flex', flexDirection: 'column', boxShadow: '-4px 0 24px rgba(0,0,0,0.12)', overflowY: 'hidden', borderLeft: '1px solid #e8eaed' },
-  header:   { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 20px', borderBottom: '1px solid #e8eaed', flexShrink: 0 },
-  title:    { color: '#1f2937', fontSize: 17, fontWeight: 700 },
-  closeBtn: { background: 'none', border: 'none', color: '#9ca3af', fontSize: 18, cursor: 'pointer' },
+  panel:    { position: 'fixed', top: 0, right: 0, width: 460, height: '100vh', background: 'var(--panel)', zIndex: 2001, display: 'flex', flexDirection: 'column', boxShadow: '-4px 0 24px rgba(0,0,0,0.12)', overflowY: 'hidden', borderLeft: '1px solid var(--edge)' },
+  header:   { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 20px', borderBottom: '1px solid var(--edge)', flexShrink: 0 },
+  title:    { color: 'var(--fg)', fontSize: 17, fontWeight: 700 },
+  closeBtn: { background: 'none', border: 'none', color: 'var(--sub)', fontSize: 18, cursor: 'pointer' },
 };

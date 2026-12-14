@@ -1,3 +1,4 @@
+import { useDisplay } from './Cockpit';
 import { Fragment, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { GoogleMap, Polyline, Marker, InfoWindow, Circle, OverlayViewF, FLOAT_PANE } from '@react-google-maps/api';
 import { buildSpeedRuns, runPathUpTo, SPEED_BAND_COLORS } from '../utils/speedRuns';
@@ -237,6 +238,7 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
     const mapRef = useRef<google.maps.Map | null>(null);
 
     const isAllMode = allRoutes.length > 0;
+    const { theme } = useDisplay();
     const { tileKey, colorMode, lineWidth } = mapSettings;
 
     useImperativeHandle(ref, () => ({
@@ -1027,14 +1029,23 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
 
     // 編集モード: マップクリックで最近傍点を検出・選択（Markerを使わず軽量）
 
-    const solidOutlineOpts = useMemo(() => ({ strokeColor: '#1d4ed8', strokeWeight: lineWidth + 4, strokeOpacity: 0.25 }), [lineWidth]);
-    const solidMainOpts    = useMemo(() => ({ strokeColor: '#2563eb', strokeWeight: lineWidth, strokeOpacity: 0.95 }), [lineWidth]);
+    const solidOutlineOpts = useMemo(() => ({ strokeColor: theme.day ? '#ffffff' : '#071519', strokeWeight: lineWidth + 4, strokeOpacity: 0.75 }), [lineWidth, theme.day]);
+    const solidMainOpts    = useMemo(() => ({ strokeColor: theme.accent, strokeWeight: lineWidth, strokeOpacity: 0.95 }), [lineWidth, theme.accent]);
     const mapOptions = useMemo(() => ({
+      styles: theme.day || tileKey !== 'roadmap' ? [] : [
+        { elementType: 'geometry', stylers: [{ color: '#232b32' }] },
+        { elementType: 'labels.text.stroke', stylers: [{ color: '#172127' }] },
+        { elementType: 'labels.text.fill', stylers: [{ color: '#adbbc1' }] },
+        { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#414c54' }] },
+        { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#74674b' }] },
+        { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0e1924' }] },
+        { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#1a3732' }] },
+      ],
       mapTypeControl: false,
       streetViewControl: false,
       fullscreenControl: false,
       zoomControlOptions: { position: google.maps.ControlPosition.LEFT_TOP },
-    }), []);
+    }), [theme.day, tileKey]);
 
     return (
       <div style={{ position: 'relative', height: '100%' }}>
@@ -1352,9 +1363,9 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
                 title={g.count > 1 ? `写真 ${g.count}枚（クリックで拡大）` : '写真（クリックで拡大）'}
                 style={{ position: 'relative', padding: 8, cursor: 'zoom-in' }}
               >
-                <img src={g.thumb} draggable={false} style={{ width: 46, height: 46, borderRadius: 8, border: '2px solid #fff', boxShadow: '0 2px 6px rgba(0,0,0,0.35)', objectFit: 'cover', display: 'block', pointerEvents: 'none' }} />
+                <img src={g.thumb} draggable={false} style={{ width: 46, height: 46, borderRadius: 8, border: '2px solid var(--panel)', boxShadow: '0 2px 6px rgba(0,0,0,0.35)', objectFit: 'cover', display: 'block', pointerEvents: 'none' }} />
                 {g.count > 1 && (
-                  <span style={{ position: 'absolute', top: 2, right: 2, background: '#f97316', color: '#fff', fontSize: 10, fontWeight: 700, borderRadius: 9, padding: '1px 5px', border: '1.5px solid #fff', pointerEvents: 'none' }}>{g.count}</span>
+                  <span style={{ position: 'absolute', top: 2, right: 2, background: '#f97316', color: '#fff', fontSize: 10, fontWeight: 700, borderRadius: 9, padding: '1px 5px', border: '1.5px solid var(--panel)', pointerEvents: 'none' }}>{g.count}</span>
                 )}
               </div>
             </OverlayViewF>
@@ -1407,24 +1418,24 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
         {/* 青ピン：スポット登録モーダル */}
         {addStopModal && (
           <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 3000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <div style={{ background: '#fff', borderRadius: 12, padding: 24, width: 320, boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }}>
+            <div style={{ background: 'var(--panel)', borderRadius: 12, padding: 24, width: 320, boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }}>
               <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>スポットとして登録</div>
-              <div style={{ color: '#6b7280', fontSize: 12, marginBottom: 16 }}>
+              <div style={{ color: 'var(--sub)', fontSize: 12, marginBottom: 16 }}>
                 {addStopModal.durationMs > 0
                   ? `停車 ${Math.round(addStopModal.durationMs / 60000)}分`
                   : `立ち寄り 🕐 ${new Date(addStopModal.startTime).toLocaleString('ja-JP')}`}
               </div>
               {nearbySpots.length > 0 && (
                 <div style={{ marginBottom: 12 }}>
-                  <div style={{ color: '#9ca3af', fontSize: 11, fontWeight: 600, marginBottom: 6 }}>📍 近くの施設から選択（名前・カテゴリを自動入力）</div>
-                  <div style={{ maxHeight: 130, overflowY: 'auto', border: '1px solid #f3f4f6', borderRadius: 8 }}>
+                  <div style={{ color: 'var(--sub)', fontSize: 11, fontWeight: 600, marginBottom: 6 }}>📍 近くの施設から選択（名前・カテゴリを自動入力）</div>
+                  <div style={{ maxHeight: 130, overflowY: 'auto', border: '1px solid var(--edge)', borderRadius: 8 }}>
                     {nearbySpots.map((c, i) => (
                       <button
                         key={c.placeId ?? i}
                         onClick={() => pickNearbySpot(c)}
                         style={{ display: 'block', width: '100%', textAlign: 'left', padding: '7px 10px', fontSize: 13, cursor: 'pointer',
-                          background: newSpotName === c.name ? '#eff6ff' : '#fff', color: '#1f2937',
-                          border: 'none', borderBottom: '1px solid #f3f4f6' }}
+                          background: newSpotName === c.name ? 'var(--tint)' : 'var(--panel)', color: 'var(--fg)',
+                          border: 'none', borderBottom: '1px solid var(--edge)' }}
                       >
                         {categorizeByName(c.name) === 'コンビニ' || c.types.includes('convenience_store') ? '🏪'
                           : categorizeByName(c.name) === 'ガソリンスタンド' || c.types.includes('gas_station') ? '⛽'
@@ -1439,21 +1450,21 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
                 value={newSpotName}
                 onChange={e => setNewSpotName(e.target.value)}
                 placeholder="スポット名（上の候補から選ぶか手入力）"
-                style={{ width: '100%', boxSizing: 'border-box', border: '1.5px solid #e8eaed', borderRadius: 8, padding: '8px 12px', fontSize: 14, marginBottom: 12, outline: 'none' }}
+                style={{ width: '100%', boxSizing: 'border-box', border: '1.5px solid var(--edge)', borderRadius: 8, padding: '8px 12px', fontSize: 14, marginBottom: 12, outline: 'none' }}
                 onKeyDown={e => { if (e.key === 'Enter' && newSpotName.trim()) handleSaveStop(); }}
               />
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
                 {SPOT_CATEGORIES.map(cat => (
                   <button key={cat} onClick={() => setNewSpotCategory(cat)}
-                    style={{ padding: '4px 10px', borderRadius: 20, border: '1.5px solid', fontSize: 12, cursor: 'pointer', borderColor: newSpotCategory === cat ? '#3b82f6' : '#e8eaed', background: newSpotCategory === cat ? '#3b82f6' : '#fff', color: newSpotCategory === cat ? '#fff' : '#374151' }}>
+                    style={{ padding: '4px 10px', borderRadius: 20, border: '1.5px solid', fontSize: 12, cursor: 'pointer', borderColor: newSpotCategory === cat ? 'var(--accent)' : 'var(--edge)', background: newSpotCategory === cat ? 'var(--accent)' : 'var(--panel)', color: newSpotCategory === cat ? 'var(--ink)' : 'var(--fg)' }}>
                     {cat}
                   </button>
                 ))}
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button onClick={() => setAddStopModal(null)} style={{ flex: 1, padding: '9px', background: '#f3f4f6', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13, color: '#374151' }}>キャンセル</button>
+                <button onClick={() => setAddStopModal(null)} style={{ flex: 1, padding: '9px', background: 'var(--box)', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13, color: 'var(--fg)' }}>キャンセル</button>
                 <button onClick={handleSaveStop} disabled={!newSpotName.trim() || savingSpot}
-                  style={{ flex: 1, padding: '9px', background: newSpotName.trim() ? '#3b82f6' : '#93c5fd', border: 'none', borderRadius: 8, cursor: newSpotName.trim() ? 'pointer' : 'default', fontSize: 13, color: '#fff', fontWeight: 600 }}>
+                  style={{ flex: 1, padding: '9px', background: newSpotName.trim() ? 'var(--accent)' : 'var(--line)', border: 'none', borderRadius: 8, cursor: newSpotName.trim() ? 'pointer' : 'default', fontSize: 13, color: 'var(--ink)', fontWeight: 600 }}>
                   {savingSpot ? '保存中...' : '登録'}
                 </button>
               </div>
@@ -1464,53 +1475,53 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
         {/* 給油記録モーダル */}
         {fuelModal && (
           <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 3000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <div style={{ background: '#fff', borderRadius: 12, padding: 24, width: 340, boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }}>
+            <div style={{ background: 'var(--panel)', borderRadius: 12, padding: 24, width: 340, boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }}>
               <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>⛽ 給油記録</div>
-              <div style={{ color: '#6b7280', fontSize: 13 }}>{fuelModal.name}</div>
-              <div style={{ color: '#9ca3af', fontSize: 11, marginBottom: 16 }}>
+              <div style={{ color: 'var(--sub)', fontSize: 13 }}>{fuelModal.name}</div>
+              <div style={{ color: 'var(--sub)', fontSize: 11, marginBottom: 16 }}>
                 🕐 {new Date(fuelForm.timestamp).toLocaleString('ja-JP')}
               </div>
 
               {/* 愛車未登録の場合 */}
               {loadedCars.length === 0 && (
-                <div style={{ color: '#ef4444', fontSize: 13, marginBottom: 12 }}>⚠️ 愛車が登録されていません。先に愛車パネルで登録してください。</div>
+                <div style={{ color: 'var(--danger)', fontSize: 13, marginBottom: 12 }}>⚠️ 愛車が登録されていません。先に愛車パネルで登録してください。</div>
               )}
               {/* 愛車選択（自動特定できない場合） */}
               {!fuelForm.carId && loadedCars.length > 1 && (
                 <select value={fuelForm.carId} onChange={e => setFuelForm(f => ({ ...f, carId: e.target.value }))}
-                  style={{ width: '100%', marginBottom: 12, padding: '8px 10px', borderRadius: 8, border: '1.5px solid #e8eaed', fontSize: 14 }}>
+                  style={{ width: '100%', marginBottom: 12, padding: '8px 10px', borderRadius: 8, border: '1.5px solid var(--edge)', fontSize: 14 }}>
                   <option value="">愛車を選択...</option>
                   {loadedCars.map(c => <option key={c.id} value={c.id}>{c.nickname}</option>)}
                 </select>
               )}
-              {fuelForm.carId && <div style={{ color: '#16a34a', fontSize: 12, marginBottom: 12 }}>🚗 {loadedCars.find(c => c.id === fuelForm.carId)?.nickname}</div>}
+              {fuelForm.carId && <div style={{ color: 'var(--ok)', fontSize: 12, marginBottom: 12 }}>🚗 {loadedCars.find(c => c.id === fuelForm.carId)?.nickname}</div>}
 
               <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 4 }}>給油量 (L) *</div>
+                  <div style={{ fontSize: 11, color: 'var(--sub)', marginBottom: 4 }}>給油量 (L) *</div>
                   <input type="number" step="0.01" placeholder="例: 40.5" value={fuelForm.liters}
                     onChange={e => {
                       const l = e.target.value;
                       const ppl = parseFloat(fuelForm.pricePerLiter);
                       setFuelForm(f => ({ ...f, liters: l, totalCost: l && ppl ? (parseFloat(l) * ppl).toFixed(0) : f.totalCost }));
                     }}
-                    style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1.5px solid #e8eaed', fontSize: 14 }} />
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1.5px solid var(--edge)', fontSize: 14 }} />
                 </div>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 4 }}>単価 (円/L)</div>
+                  <div style={{ fontSize: 11, color: 'var(--sub)', marginBottom: 4 }}>単価 (円/L)</div>
                   <input type="number" step="0.1" placeholder="例: 175" value={fuelForm.pricePerLiter}
                     onChange={e => {
                       const ppl = e.target.value;
                       const l = parseFloat(fuelForm.liters);
                       setFuelForm(f => ({ ...f, pricePerLiter: ppl, totalCost: l && ppl ? (l * parseFloat(ppl)).toFixed(0) : f.totalCost }));
                     }}
-                    style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1.5px solid #e8eaed', fontSize: 14 }} />
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1.5px solid var(--edge)', fontSize: 14 }} />
                 </div>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 4 }}>合計 (円)</div>
+                  <div style={{ fontSize: 11, color: 'var(--sub)', marginBottom: 4 }}>合計 (円)</div>
                   <input type="number" placeholder="例: 7100" value={fuelForm.totalCost}
                     onChange={e => setFuelForm(f => ({ ...f, totalCost: e.target.value }))}
-                    style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1.5px solid #e8eaed', fontSize: 14 }} />
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1.5px solid var(--edge)', fontSize: 14 }} />
                 </div>
               </div>
 
@@ -1521,10 +1532,10 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
 
               <input placeholder="メモ（任意）" value={fuelForm.notes}
                 onChange={e => setFuelForm(f => ({ ...f, notes: e.target.value }))}
-                style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1.5px solid #e8eaed', fontSize: 14, marginBottom: 16 }} />
+                style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1.5px solid var(--edge)', fontSize: 14, marginBottom: 16 }} />
 
               <div style={{ display: 'flex', gap: 8 }}>
-                <button onClick={() => setFuelModal(null)} style={{ flex: 1, padding: 10, background: '#f3f4f6', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 14 }}>キャンセル</button>
+                <button onClick={() => setFuelModal(null)} style={{ flex: 1, padding: 10, background: 'var(--box)', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 14 }}>キャンセル</button>
                 <button onClick={handleSaveFuel}
                   disabled={savingFuel || !fuelForm.liters || (!fuelForm.carId && loadedCars.length > 0)}
                   style={{ flex: 2, padding: 10, background: fuelForm.liters && fuelForm.carId ? '#16a34a' : '#9ca3af', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 14, fontWeight: 700 }}>
@@ -1542,9 +1553,9 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
               key={btn.key}
               onClick={() => onMapSettings({ ...mapSettings, tileKey: btn.key })}
               style={{
-                background: tileKey === btn.key ? 'rgba(37,99,235,0.95)' : 'rgba(255,255,255,0.95)',
-                color: tileKey === btn.key ? '#fff' : '#374151',
-                border: '1px solid #e8eaed', borderRadius: 6,
+                background: tileKey === btn.key ? 'var(--accent)' : 'var(--panel)',
+                color: tileKey === btn.key ? 'var(--ink)' : 'var(--fg)',
+                border: '1px solid var(--edge)', borderRadius: 6,
                 padding: '5px 10px', fontSize: 12,
                 fontWeight: tileKey === btn.key ? 700 : 400,
                 cursor: 'pointer', boxShadow: '0 1px 4px rgba(0,0,0,0.12)',
@@ -1557,9 +1568,9 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
             <button
               onClick={() => onMapSettings({ ...mapSettings, colorMode: colorMode === 'speed' ? 'solid' : 'speed' })}
               style={{
-                background: colorMode === 'speed' ? 'rgba(31,41,55,0.95)' : 'rgba(255,255,255,0.95)',
-                color: colorMode === 'speed' ? '#fff' : '#374151',
-                border: '1px solid #e8eaed', borderRadius: 6,
+                background: colorMode === 'speed' ? 'rgba(31,41,55,0.95)' : 'var(--panel)',
+                color: colorMode === 'speed' ? '#fff' : 'var(--fg)',
+                border: '1px solid var(--edge)', borderRadius: 6,
                 padding: '5px 10px', fontSize: 12, fontWeight: colorMode === 'speed' ? 700 : 400,
                 cursor: 'pointer', boxShadow: '0 1px 4px rgba(0,0,0,0.12)',
               }}
@@ -1572,12 +1583,12 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
 
         {/* 速度凡例（中央下） */}
         {!isAllMode && colorMode === 'speed' && (
-          <div style={{ position:'absolute', bottom:80, left:'50%', transform:'translateX(-50%)', zIndex:1000, display:'flex', gap:8, background:'rgba(255,255,255,0.97)', borderRadius:8, padding:'5px 14px', fontSize:11, boxShadow:'0 2px 8px rgba(0,0,0,0.15)', border:'1px solid #e8eaed', whiteSpace:'nowrap' }}>
+          <div style={{ position:'absolute', bottom:80, left:'50%', transform:'translateX(-50%)', zIndex:1000, display:'flex', gap:8, background:'var(--panel)', borderRadius:8, padding:'5px 14px', fontSize:11, boxShadow:'0 2px 8px rgba(0,0,0,0.15)', border:'1px solid var(--edge)', whiteSpace:'nowrap' }}>
             {([
               ['#ef4444','〜20'],['#f97316','〜60'],['#eab308','〜100'],
               ['#22c55e','〜150'],['#3b82f6','〜200'],['#a855f7','200+'],
             ] as [string,string][]).map(([c,l]) => (
-              <span key={l} style={{ color:c, fontWeight:700 }}>● <span style={{ color:'#374151', fontWeight:400 }}>{l}</span></span>
+              <span key={l} style={{ color:c, fontWeight:700 }}>● <span style={{ color:'var(--fg)', fontWeight:400 }}>{l}</span></span>
             ))}
           </div>
         )}
@@ -1616,8 +1627,8 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
         {!isAllMode && route && !editMode && (
           <div style={ui.panel}>
             <div style={ui.routeInfo}>
-              <span style={{ color:'#1f2937', fontWeight:700, fontSize:14 }}>{route.name || '（無名）'}</span>
-              <span style={{ color:'#6b7280', fontSize:12 }}>
+              <span style={{ color:'var(--fg)', fontWeight:700, fontSize:14 }}>{route.name || '（無名）'}</span>
+              <span style={{ color:'var(--sub)', fontSize:12 }}>
                 <span style={{ whiteSpace:'nowrap' }}>{route.totalDistance.toFixed(1)}km | 平均 {route.avgSpeed.toFixed(0)}km/h | 最高 {route.maxSpeed.toFixed(0)}km/h</span>
                 {fuelEstimate && (
                   <span title={fuelCostTitle(fuelEstimate)} style={{ cursor: 'help', whiteSpace:'nowrap' }}> | ⛽ 約{formatYen(fuelEstimate.yen)}</span>
@@ -1626,34 +1637,34 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
             </div>
             {!playback ? (
               <div style={ui.ctrlRow}>
-                <label style={{ color:'#6b7280', fontSize:12, whiteSpace:'nowrap' }}>速度:</label>
+                <label style={{ color:'var(--sub)', fontSize:12, whiteSpace:'nowrap' }}>速度:</label>
                 <select value={playSpeed} onChange={e => setPlaySpeed(Number(e.target.value))} style={ui.select}>
                   <option value={1}>1x</option><option value={5}>5x</option>
                   <option value={20}>20x</option><option value={50}>50x</option>
                 </select>
                 <button className="btn-primary" style={{ padding:'7px 16px', fontSize:13, whiteSpace:'nowrap', flexShrink:0 }} onClick={() => { setPlayIndex(0); setPlayback(true); }}>▶ 再生</button>
                 {hasElevationData(route.points) && (
-                  <button onClick={() => setShowElev(e => !e)} style={{ padding:'7px 12px', fontSize:13, background: showElev ? '#eff6ff' : '#f3f4f6', border: showElev ? '1.5px solid #2563eb' : '1.5px solid #e8eaed', borderRadius:6, cursor:'pointer', color: showElev ? '#2563eb' : '#374151', fontWeight:500, whiteSpace:'nowrap', flexShrink:0 }}>⛰ 標高</button>
+                  <button onClick={() => setShowElev(e => !e)} style={{ padding:'7px 12px', fontSize:13, background: showElev ? 'var(--tint)' : 'var(--box)', border: showElev ? '1.5px solid var(--accent)' : '1.5px solid var(--edge)', borderRadius:6, cursor:'pointer', color: showElev ? 'var(--accent)' : 'var(--fg)', fontWeight:500, whiteSpace:'nowrap', flexShrink:0 }}>⛰ 標高</button>
                 )}
                 {routePhotos.length > 0 && (
                   <button onClick={() => setShowPhotos(v => !v)} title="このドライブ中に撮った写真（スポットのアルバムから）を地図に表示"
-                    style={{ padding:'7px 12px', fontSize:13, background: showPhotos ? '#fff7ed' : '#f3f4f6', border: showPhotos ? '1.5px solid #f97316' : '1.5px solid #e8eaed', borderRadius:6, cursor:'pointer', color: showPhotos ? '#c2410c' : '#374151', fontWeight:500, whiteSpace:'nowrap', flexShrink:0 }}>📸 写真 {routePhotos.length}</button>
+                    style={{ padding:'7px 12px', fontSize:13, background: showPhotos ? 'var(--warn-bg)' : 'var(--box)', border: showPhotos ? '1.5px solid #f97316' : '1.5px solid var(--edge)', borderRadius:6, cursor:'pointer', color: showPhotos ? 'var(--warn)' : 'var(--fg)', fontWeight:500, whiteSpace:'nowrap', flexShrink:0 }}>📸 写真 {routePhotos.length}</button>
                 )}
                 <button
                   onClick={() => setVisitMode(m => !m)}
-                  style={{ padding:'7px 12px', fontSize:13, background: visitMode ? '#ecfeff' : '#f3f4f6', border: visitMode ? '1.5px solid #0891b2' : '1.5px solid #e8eaed', borderRadius:6, cursor:'pointer', color: visitMode ? '#0891b2' : '#374151', fontWeight:500, whiteSpace:'nowrap', flexShrink:0 }}
+                  style={{ padding:'7px 12px', fontSize:13, background: visitMode ? '#ecfeff' : 'var(--box)', border: visitMode ? '1.5px solid #0891b2' : '1.5px solid var(--edge)', borderRadius:6, cursor:'pointer', color: visitMode ? '#0891b2' : 'var(--fg)', fontWeight:500, whiteSpace:'nowrap', flexShrink:0 }}
                   title="立ち寄り登録: 後から行ったスポットを地図上でクリックすると、最寄りルート地点の通過時刻でスポットとして記録します（ルートは変更しません）"
                 >
                   📍 立ち寄り
                 </button>
-                {onUpdateRoute && <button onClick={startEditMode} style={{ padding:'7px 14px', fontSize:13, background:'#f3f4f6', border:'1.5px solid #e8eaed', borderRadius:6, cursor:'pointer', color:'#374151', fontWeight:500, whiteSpace:'nowrap', flexShrink:0 }}>✏️ 編集</button>}
+                {onUpdateRoute && <button onClick={startEditMode} style={{ padding:'7px 14px', fontSize:13, background:'var(--box)', border:'1.5px solid var(--edge)', borderRadius:6, cursor:'pointer', color:'var(--fg)', fontWeight:500, whiteSpace:'nowrap', flexShrink:0 }}>✏️ 編集</button>}
               </div>
             ) : (
               <div style={{ display:'flex', gap:12, alignItems:'center' }}>
-                <div style={{ width:160, height:4, background:'#e8eaed', borderRadius:2 }}>
-                  <div style={{ width:`${(playIndex/(route.points.length-1))*100}%`, height:'100%', background:'#2563eb', borderRadius:2 }} />
+                <div style={{ width:160, height:4, background:'var(--edge)', borderRadius:2 }}>
+                  <div style={{ width:`${(playIndex/(route.points.length-1))*100}%`, height:'100%', background:'var(--accent)', borderRadius:2 }} />
                 </div>
-                <span style={{ color:'#2563eb', fontSize:13, minWidth:60, fontWeight:600 }}>{curPt?.speed.toFixed(0)}km/h</span>
+                <span style={{ color:'var(--accent)', fontSize:13, minWidth:60, fontWeight:600 }}>{curPt?.speed.toFixed(0)}km/h</span>
                 <button style={ui.stopBtn} onClick={() => { clearInterval(intervalRef.current!); setPlayback(false); }}>■ 停止</button>
               </div>
             )}
@@ -1666,13 +1677,13 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
             <div style={ui.routeInfo}>
               {draft ? (
                 <>
-                  <span style={{ color:'#16a34a', fontWeight:700, fontSize:14, maxWidth:180, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }} title={draft.name}>🆕 {draft.name}</span>
-                  <span style={{ color:'#6b7280', fontSize:12 }}>{draftDistKm.toFixed(1)}km | {editPoints.length}pt</span>
+                  <span style={{ color:'var(--ok)', fontWeight:700, fontSize:14, maxWidth:180, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }} title={draft.name}>🆕 {draft.name}</span>
+                  <span style={{ color:'var(--sub)', fontSize:12 }}>{draftDistKm.toFixed(1)}km | {editPoints.length}pt</span>
                 </>
               ) : (
                 <>
-                  <span style={{ color:'#ef4444', fontWeight:700, fontSize:14 }}>✏️ ルート編集</span>
-                  <span style={{ color:'#6b7280', fontSize:12 }}>{editPoints.length}pt</span>
+                  <span style={{ color:'var(--danger)', fontWeight:700, fontSize:14 }}>✏️ ルート編集</span>
+                  <span style={{ color:'var(--sub)', fontSize:12 }}>{editPoints.length}pt</span>
                 </>
               )}
             </div>
@@ -1722,7 +1733,7 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
               )}
 
               {/* 低頻度操作（アイコンのみ） */}
-              <span style={{ width:1, height:24, background:'#e8eaed', margin:'0 2px' }} />
+              <span style={{ width:1, height:24, background:'var(--edge)', margin:'0 2px' }} />
               {hasUndo && (
                 <button onClick={applyUndo} style={ui.iconBtn} title="元に戻す（直前の修復・置換を取消）">↺</button>
               )}
@@ -1730,14 +1741,14 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
                 title="速度再計算: 座標+タイムスタンプから全速度を計算し直す（速度データが壊れた場合に）">🔄</button>
               {route?.hasBackup && (
                 <button onClick={restoreFromBackup} disabled={savingEdit}
-                  style={{ ...ui.iconBtn, background:'#fff7ed', borderColor:'#fed7aa', color:'#c2410c' }}
+                  style={{ ...ui.iconBtn, background:'var(--warn-bg)', borderColor:'var(--warn-bg)', color:'var(--warn)' }}
                   title="修復前に戻す（保存済みバックアップと交換・もう一度押すと修復後に戻る）">↩</button>
               )}
 
               {/* 確定操作 */}
-              <span style={{ width:1, height:24, background:'#e8eaed', margin:'0 2px' }} />
+              <span style={{ width:1, height:24, background:'var(--edge)', margin:'0 2px' }} />
               <button onClick={draft ? saveDraftRoute : saveEditedRoute} disabled={savingEdit || editPoints.length < 2}
-                style={{ ...ui.toolBtn, background:'#2563eb', padding:'7px 16px' }}
+                style={{ ...ui.toolBtn, background:'var(--accent)', color: 'var(--ink)', padding:'7px 16px' }}
                 title={draft ? '新しいルートとして保存' : undefined}>
                 {savingEdit ? '保存中...' : '💾 保存'}
               </button>
@@ -1757,8 +1768,8 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
         {createPick && !draft && !isAllMode && (
           <div style={ui.panel}>
             <div style={ui.routeInfo}>
-              <span style={{ color:'#16a34a', fontWeight:700, fontSize:14, whiteSpace:'nowrap' }}>🆕 ルート作成</span>
-              <span style={{ color:'#6b7280', fontSize:12, whiteSpace:'nowrap' }}>地図でスタート地点をクリック</span>
+              <span style={{ color:'var(--ok)', fontWeight:700, fontSize:14, whiteSpace:'nowrap' }}>🆕 ルート作成</span>
+              <span style={{ color:'var(--sub)', fontSize:12, whiteSpace:'nowrap' }}>地図でスタート地点をクリック</span>
             </div>
             <div style={{ display:'flex', gap:8, alignItems:'center' }}>
               <input
@@ -1767,20 +1778,20 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
                 placeholder="ルート名（任意）"
                 style={{ ...ui.select, width: 150 }}
               />
-              <div style={{ display:'flex', gap:2, background:'#f0fdf4', border:'1.5px solid #bbf7d0', borderRadius:6, padding:2 }}>
+              <div style={{ display:'flex', gap:2, background:'var(--ok-bg)', border:'1.5px solid var(--ok-bg)', borderRadius:6, padding:2 }}>
                 {CREATE_MODES.map(m => (
                   <button
                     key={m.key}
                     onClick={() => setCreateForm(f => ({ ...f, mode: m.key }))}
                     style={{ padding:'4px 8px', fontSize:11.5, fontWeight:600, border:'none', borderRadius:4, cursor:'pointer', whiteSpace:'nowrap',
                       background: createForm.mode === m.key ? '#16a34a' : 'transparent',
-                      color: createForm.mode === m.key ? '#fff' : '#15803d' }}
+                      color: createForm.mode === m.key ? '#fff' : 'var(--ok)' }}
                   >
                     {m.label}
                   </button>
                 ))}
               </div>
-              <label style={{ display:'flex', alignItems:'center', gap:4, color:'#6b7280', fontSize:12, whiteSpace:'nowrap' }}>
+              <label style={{ display:'flex', alignItems:'center', gap:4, color:'var(--sub)', fontSize:12, whiteSpace:'nowrap' }}>
                 出発
                 <input
                   type="datetime-local"
@@ -1805,9 +1816,9 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
             <button
               onClick={() => setShowSpotsAllMode(v => { localStorage.setItem('palogp_allmode_spots', v ? '0' : '1'); return !v; })}
               style={{ marginLeft: 12, padding: '3px 10px', fontSize: 12, fontWeight: 600, borderRadius: 6, cursor: 'pointer',
-                background: showSpotsAllMode ? '#f59e0b' : '#f3f4f6',
-                color: showSpotsAllMode ? '#fff' : '#6b7280',
-                border: showSpotsAllMode ? 'none' : '1.5px solid #e8eaed' }}
+                background: showSpotsAllMode ? '#f59e0b' : 'var(--box)',
+                color: showSpotsAllMode ? '#fff' : 'var(--sub)',
+                border: showSpotsAllMode ? 'none' : '1.5px solid var(--edge)' }}
               title="スポットマーカーの表示/非表示"
             >
               ★ スポット{showSpotsAllMode ? '' : '非表示'}
@@ -1818,9 +1829,9 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
                 onClick={() => toggleSpotCat(c.key)}
                 title={`${c.label}の表示/非表示`}
                 style={{ marginLeft: 4, padding: '3px 8px', fontSize: 12, borderRadius: 6, cursor: 'pointer',
-                  background: spotCats[c.key] ? '#eff6ff' : '#f3f4f6',
-                  color: spotCats[c.key] ? '#1d4ed8' : '#9ca3af',
-                  border: spotCats[c.key] ? '1.5px solid #bfdbfe' : '1.5px solid #e8eaed',
+                  background: spotCats[c.key] ? 'var(--tint)' : 'var(--box)',
+                  color: spotCats[c.key] ? 'var(--accent)' : 'var(--sub)',
+                  border: spotCats[c.key] ? '1.5px solid var(--line)' : '1.5px solid var(--edge)',
                   opacity: spotCats[c.key] ? 1 : 0.6 }}
               >
                 {c.icon}
@@ -1828,12 +1839,12 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
             ))}
             {/* タイムマシン: この日までの記録だけを表示（▶で時系列リプレイ） */}
             {timeRange && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, paddingTop: 8, borderTop: '1px solid #e8eaed' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--edge)' }}>
                 <button
                   onClick={toggleTimePlay}
                   title="記録の時系列リプレイ"
                   style={{ padding: '3px 10px', fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: 'pointer', border: 'none',
-                    background: timePlaying ? '#ef4444' : '#2563eb', color: '#fff' }}
+                    background: timePlaying ? '#ef4444' : 'var(--accent)', color: 'var(--ink)' }}
                 >
                   {timePlaying ? '■' : '▶'}
                 </button>
@@ -1850,7 +1861,7 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
                   }}
                   style={{ flex: 1, minWidth: 160, accentColor: '#2563eb', cursor: 'pointer' }}
                 />
-                <span style={{ fontSize: 11, color: '#6b7280', whiteSpace: 'nowrap' }}>
+                <span style={{ fontSize: 11, color: 'var(--sub)', whiteSpace: 'nowrap' }}>
                   {timeCut == null
                     ? '全期間'
                     : `〜${new Date(timeCut).toLocaleDateString('ja-JP', { year: 'numeric', month: 'short' })}（${allRoutes.filter(r => r.startTime <= timeCut).length}件)`}
@@ -1869,29 +1880,29 @@ export default RouteMapView;
 
 const ui: Record<string, React.CSSProperties> = {
   panel: {
-    position:'absolute', bottom:20, left:'50%', transform:'translateX(-50%)',
-    background:'rgba(255,255,255,0.97)', borderRadius:12, padding:'12px 20px',
+    position:'absolute', bottom:20, left:'50%', transform:'translateX(-50%)', maxHeight:'85%', overflowY:'auto',
+    background:'var(--panel)', borderRadius:12, padding:'12px 20px',
     // left:50% のままだと使える幅が地図の半分になり、ボタンが増えると文字が折り返す。
     // 中身の幅（最大90%）まで広げ、それでも入らなければボタン列ごと次の段へ
     width:'max-content', maxWidth:'90%', boxSizing:'border-box',
     display:'flex', flexWrap:'wrap', justifyContent:'center', gap:'10px 16px', alignItems:'center', zIndex:1000,
-    border:'1px solid #e8eaed', boxShadow:'0 4px 16px rgba(0,0,0,0.12)', backdropFilter:'blur(8px)',
+    border:'1px solid var(--edge)', boxShadow:'0 4px 16px rgba(0,0,0,0.12)', backdropFilter:'blur(8px)',
   },
   routeInfo: { display:'flex', flexDirection:'column', gap:2, minWidth:0 },
   ctrlRow: { display:'flex', gap:8, alignItems:'center', flexWrap:'wrap', justifyContent:'center' },
   toolBtn: { padding:'7px 12px', fontSize:12.5, color:'#fff', border:'none', borderRadius:6, cursor:'pointer', fontWeight:600, whiteSpace:'nowrap' as const },
-  iconBtn: { width:32, height:32, display:'flex', alignItems:'center', justifyContent:'center', fontSize:15, background:'#f3f4f6', border:'1.5px solid #e8eaed', borderRadius:6, cursor:'pointer', color:'#374151', flexShrink:0 },
-  select: { background:'#f8f9fa', color:'#1f2937', border:'1.5px solid #e8eaed', borderRadius:6, padding:'4px 8px', fontSize:13 },
+  iconBtn: { width:32, height:32, display:'flex', alignItems:'center', justifyContent:'center', fontSize:15, background:'var(--box)', border:'1.5px solid var(--edge)', borderRadius:6, cursor:'pointer', color:'var(--fg)', flexShrink:0 },
+  select: { background:'var(--box)', color:'var(--fg)', border:'1.5px solid var(--edge)', borderRadius:6, padding:'4px 8px', fontSize:13 },
   stopBtn: { background:'#ef4444', color:'#fff', border:'none', borderRadius:6, padding:'6px 14px', cursor:'pointer', fontSize:13, fontWeight:600 },
   allModeBadge: {
     position:'absolute', bottom:20, left:'50%', transform:'translateX(-50%)',
-    background:'rgba(255,255,255,0.97)', color:'#2563eb', padding:'10px 20px',
-    borderRadius:10, fontSize:13, zIndex:1000, border:'1px solid #bfdbfe',
+    background:'var(--panel)', color:'var(--accent)', padding:'10px 20px',
+    borderRadius:10, fontSize:13, zIndex:1000, border:'1px solid var(--line)',
     boxShadow:'0 4px 16px rgba(0,0,0,0.1)', fontWeight:500,
   },
   hint: {
     position:'absolute', top:'50%', left:'50%', transform:'translate(-50%,-50%)',
-    background:'rgba(255,255,255,0.95)', color:'#9ca3af', padding:'12px 24px', borderRadius:10, fontSize:14, zIndex:1000,
+    background:'var(--panel)', color:'var(--sub)', padding:'12px 24px', borderRadius:10, fontSize:14, zIndex:1000,
     boxShadow:'0 2px 12px rgba(0,0,0,0.1)',
   },
 };
