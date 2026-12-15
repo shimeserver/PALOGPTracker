@@ -1,4 +1,5 @@
 import type { TrackPoint, Route } from '../firebase/data';
+import { completePoints } from '../../../shared/src/routePoints';
 
 // ルート点列の IndexedDB キャッシュ。
 // Webパネルは開くたびに全ルートの点列チャンクをFirestoreから読み直していたため、
@@ -27,23 +28,26 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 // メタデータから点列の同一性を判定するキー。
-// updateRoutePoints は pointCount / endTime / totalDistance を必ず更新するため、
-// 点列が変わればフィンガープリントも必ず変わる。
-export function routeFingerprint(r: Pick<Route, 'endTime' | 'totalDistance'> & { pointCount?: number; points?: TrackPoint[] }): string {
+// 同じ点数・距離・終了時刻でも修正がありうるため、編集済みならバックアップの更新時刻も含める。
+export function routeFingerprint(r: Pick<Route, 'endTime' | 'totalDistance' | 'backupAt'> & { pointCount?: number; points?: TrackPoint[] }): string {
   const count = r.pointCount ?? r.points?.length ?? 0;
-  return `${count}|${r.endTime}|${Math.round(r.totalDistance * 1000)}`;
+  const key = `${count}|${r.endTime}|${Math.round(r.totalDistance * 1000)}`;
+  return r.backupAt ? `${key}|${r.backupAt}` : key;
 }
 
 interface CacheEntry { fp: string; points: TrackPoint[]; }
 
-export async function getCachedPoints(routeId: string, fp: string): Promise<TrackPoint[] | null> {
+export async function getCachedPoints(route: Route): Promise<TrackPoint[] | null> {
+  if (!route.id) return null;
+  const routeId = route.id;
+  const fp = routeFingerprint(route);
   try {
     const db = await openDb();
     return await new Promise((resolve) => {
       const req = db.transaction(STORE).objectStore(STORE).get(routeId);
       req.onsuccess = () => {
         const entry = req.result as CacheEntry | undefined;
-        resolve(entry && entry.fp === fp && entry.points.length > 0 ? entry.points : null);
+        resolve(entry && entry.fp === fp && completePoints(entry.points, route.pointCount) ? entry.points : null);
       };
       req.onerror = () => resolve(null);
     });
@@ -52,7 +56,10 @@ export async function getCachedPoints(routeId: string, fp: string): Promise<Trac
   }
 }
 
-export async function putCachedPoints(routeId: string, fp: string, points: TrackPoint[]): Promise<void> {
+export async function putCachedPoints(route: Route, points: TrackPoint[]): Promise<void> {
+  if (!route.id || !completePoints(points, route.pointCount)) return;
+  const routeId = route.id;
+  const fp = routeFingerprint(route);
   try {
     const db = await openDb();
     await new Promise<void>((resolve) => {

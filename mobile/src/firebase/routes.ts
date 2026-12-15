@@ -4,6 +4,7 @@ import {
 } from 'firebase/firestore';
 import { db, auth } from './config';
 import { Route, TrackPoint } from '../../src/types';
+import { collectPoints, completePoints, IncompleteRouteError } from '../../../shared/src/routePoints';
 
 export type RouteMetadata = Omit<Route, 'points'> & { pointCount?: number; updateTime?: string };
 
@@ -27,10 +28,11 @@ async function writePointChunks(routeId: string, points: TrackPoint[]): Promise<
   }
 }
 
-async function loadPointChunks(routeId: string, serverOnly: boolean): Promise<TrackPoint[]> {
+async function loadPointChunks(routeId: string, serverOnly: boolean, expected?: number): Promise<TrackPoint[]> {
   const chunks = query(collection(db, 'routes', routeId, 'pts'), orderBy('i'));
   const snap = serverOnly ? await getDocsFromServer(chunks) : await getDocs(chunks);
-  return snap.docs.flatMap(d => (d.data().points ?? []) as TrackPoint[]);
+  if (snap.metadata.hasPendingWrites) throw new IncompleteRouteError();
+  return collectPoints<TrackPoint>(snap.docs, expected);
 }
 
 async function deletePointChunks(routeId: string): Promise<void> {
@@ -181,10 +183,11 @@ export async function getRoute(routeId: string, { serverOnly = false } = {}): Pr
   const ref = doc(db, 'routes', routeId);
   const snap = serverOnly ? await getDocFromServer(ref) : await getDoc(ref);
   if (!snap.exists()) return null;
+  if (snap.metadata.hasPendingWrites) throw new IncompleteRouteError();
   const data = snap.data();
-  const points = Array.isArray(data.points) && data.points.length > 0
+  const points = completePoints<TrackPoint>(data.points, data.pointCount)
     ? data.points
-    : await loadPointChunks(routeId, serverOnly);
+    : await loadPointChunks(routeId, serverOnly, data.pointCount);
   return {
     id: snap.id,
     ...data,

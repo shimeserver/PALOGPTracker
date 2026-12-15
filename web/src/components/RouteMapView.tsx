@@ -827,7 +827,7 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
       if (!confirm('このルートを修復前の状態に戻しますか？\n（交換式なので、もう一度実行すると修復後の状態に戻せます）')) return;
       setSavingEdit(true);
       try {
-        const pts = await restoreRoutePoints(route.id);
+        const { points: pts, backupAt } = await restoreRoutePoints(route);
         setEditPoints(pts);
         setUnresolvedGaps([]);
         invalidateSectionState();
@@ -835,11 +835,11 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
         let totalDist = 0;
         for (let i = 1; i < pts.length; i++) totalDist += haversineKm(pts[i-1], pts[i]);
         onUpdateRoute?.({
-          ...route, points: pts, totalDistance: totalDist,
+          ...route, points: pts, pointCount: pts.length, startTime: pts[0].timestamp, totalDistance: totalDist,
           avgSpeed: speeds.length > 0 ? speeds.reduce((a, b) => a + b) / speeds.length : 0,
           maxSpeed: speeds.reduce((m, s) => s > m ? s : m, 0),
           endTime: pts[pts.length - 1].timestamp,
-          hasBackup: true, backupAt: Date.now(),
+          hasBackup: true, backupAt,
         });
         alert('修復前の状態に戻しました。');
       } catch (e) {
@@ -855,25 +855,25 @@ const RouteMapView = forwardRef<RouteMapViewHandle, Props>(
       try {
         // speed=0の点は座標から補完、既存GPS速度は保持しつつ外れ値のみ除去
         const fixed = filterSpeedOutliers(calcSpeedsForSegment(editPoints));
-        await updateRoutePoints(route.id, fixed);
+        const backupAt = await updateRoutePoints(route, fixed);
         // ローカル状態もstats含めて更新
         const speeds = fixed.map(p => p.speed).filter(s => s > 0);
         let totalDist = 0;
         for (let i = 1; i < fixed.length; i++) totalDist += haversineKm(fixed[i-1], fixed[i]);
         const updatedRoute = {
-          ...route, points: fixed,
+          ...route, points: fixed, pointCount: fixed.length,
           totalDistance: totalDist,
           avgSpeed: speeds.length > 0 ? speeds.reduce((a, b) => a + b) / speeds.length : 0,
           maxSpeed: speeds.reduce((m, s) => s > m ? s : m, 0),
           startTime: fixed[0].timestamp, // ➕先頭延長を反映
           endTime: fixed[fixed.length - 1].timestamp,
           // updateRoutePoints がバックアップを作るので「↩ 修復前に戻す」を即座に出せるようにする
-          hasBackup: true, backupAt: Date.now(),
+          hasBackup: true, backupAt,
         };
         onUpdateRoute?.(updatedRoute);
         setEditMode(false);
-      } catch {
-        alert('保存に失敗しました');
+      } catch (error) {
+        alert(error instanceof Error ? error.message : '保存に失敗しました');
       } finally {
         setSavingEdit(false);
       }

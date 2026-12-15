@@ -10,6 +10,7 @@ import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
 import WebView from 'react-native-webview';
 import { getRoute, updateRoute } from '../../src/firebase/routes';
+import { IncompleteRouteError, retryIncomplete } from '../../../shared/src/routePoints';
 import { getUserTags, getUserCars, addFuelLog, getFuelLogs, type TagDef } from '../../src/firebase/cars';
 import { loadCachedRoutes } from '../../src/utils/routeCache';
 import { carForRoute, estimateFuelCost, formatYen, FuelCostEstimate } from '../../src/utils/carMetrics';
@@ -177,6 +178,8 @@ export default function RouteDetailScreen() {
   const initialized = useRef(false);
   const [route, setRoute] = useState<Route | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [retry, setRetry] = useState(0);
   const [playback, setPlayback] = useState(false);
   const [playIndex, setPlayIndex] = useState(0);
   const playRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -231,8 +234,28 @@ export default function RouteDetailScreen() {
 
   useEffect(() => {
     if (!id) return;
-    getRoute(id).then(r => { setRoute(r); setLoading(false); });
-  }, [id]);
+    let active = true;
+    let forceServer = retry > 0;
+    setLoading(true);
+    setLoadError('');
+    setRoute(null);
+    if (playRef.current) clearInterval(playRef.current);
+    setPlayback(false);
+    setPlayIndex(0);
+    initialized.current = false;
+    void retryIncomplete(async () => {
+      if (!active) return null;
+      const serverOnly = forceServer;
+      forceServer = true;
+      return getRoute(id, { serverOnly });
+    }).then(r => {
+      if (active) setRoute(r);
+    }).catch(error => {
+      if (active) setLoadError(error instanceof IncompleteRouteError
+        ? error.message : '通信状態を確認して再読み込みしてください。');
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [id, retry]);
 
   useEffect(() => {
     if (!user) return;
@@ -546,10 +569,16 @@ export default function RouteDetailScreen() {
   }, []);
 
   if (loading) {
-    return <View style={styles.center}><ActivityIndicator color={colors.accent} size="large" /></View>;
+    return <View style={styles.center}><ActivityIndicator color={colors.accent} size="large" />
+      <Text style={{ color: colors.accent, marginTop: 12 }}>GPSデータを確認中…</Text></View>;
   }
   if (!route) {
-    return <View style={styles.center}><Text style={styles.errorText}>ルートが見つかりません</Text></View>;
+    return <View style={styles.center}>
+      <Text style={styles.errorText}>{loadError || 'ルートが見つかりません'}</Text>
+      <TouchableOpacity accessibilityRole="button" onPress={() => setRetry(n => n + 1)} style={{ padding: 16 }}>
+        <Text style={{ color: colors.accent }}>再読み込み</Text>
+      </TouchableOpacity>
+    </View>;
   }
 
   const currentPlayPoint = route.points[playIndex];
@@ -591,7 +620,7 @@ export default function RouteDetailScreen() {
               {route.mode === 'walk' ? '🚶' : route.mode === 'bicycle' ? '🚲' : '🚗'} 変更
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => { setLoading(true); getRoute(id!).then(r => { setRoute(r); setLoading(false); initialized.current = false; }); }} style={{ backgroundColor: colors.tint, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3 }}>
+          <TouchableOpacity onPress={() => setRetry(n => n + 1)} style={{ backgroundColor: colors.tint, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3 }}>
             <Text style={{ color: colors.accent, fontSize: 12 }}>🔄</Text>
           </TouchableOpacity>
         </View>

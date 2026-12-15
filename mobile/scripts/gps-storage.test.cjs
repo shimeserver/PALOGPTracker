@@ -4,6 +4,32 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 
+test('route detail refuses partial snapshots and retries from the server, keeping legacy data readable', async () => {
+  const env = environment();
+  const ts = ms => ({ toMillis: () => ms });
+  const meta = { pointCount: 3, startTime: ts(1), endTime: ts(3), createdAt: ts(4) };
+  const snapshot = () => ({ id: 'r', data: () => meta, exists: () => true, metadata: {} });
+  const page = list => ({ metadata: {}, docs: list.map((points, i) => ({ data: () => ({ i, points }) })) });
+  const complete = points(3);
+  let reads = 0;
+  const extra = {
+    './config': { db: {} },
+    'firebase/firestore': {
+      doc() {}, query() {}, collection() {}, orderBy() {},
+      getDoc: snapshot, getDocFromServer: snapshot,
+      getDocs: () => page([complete.slice(0, 2)]),
+      getDocsFromServer: () => { reads++; return page([complete.slice(0, 2), complete.slice(2)]); },
+    },
+  };
+  const { getRoute } = loadWithExtraMocks(env, 'firebase/routes.ts', extra);
+  await assert.rejects(getRoute('r'), /GPSデータ/);
+  assert.deepEqual((await getRoute('r', { serverOnly: true })).points, complete);
+  delete meta.pointCount;
+  meta.points = complete;
+  assert.deepEqual((await getRoute('r')).points, complete);
+  assert.equal(reads, 1);
+});
+
 function environment() {
   const values = new Map(), files = new Map(), cache = new Map();
   const calls = { writes: 0, failKey: null, failFile: false, offline: true, uploaded: [] };

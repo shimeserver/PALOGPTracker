@@ -1,5 +1,6 @@
-import type { Route, TrackPoint } from '../firebase/data';
+import type { Route } from '../firebase/data';
 import { loadRoutePoints } from '../firebase/data';
+import { completePoints, IncompleteRouteError } from '../../../shared/src/routePoints';
 
 // 全ルートのエクスポート（バックアップ・他アプリ連携用）。
 // CSV = ルートヒストリー互換形式（本アプリで再インポート可能）
@@ -10,12 +11,12 @@ async function ensurePoints(routes: Route[], onProgress?: (done: number, total: 
   const result: Route[] = [];
   let done = 0;
   for (const r of routes) {
-    if (r.points && r.points.length > 0) {
+    if (completePoints(r.points, r.pointCount)) {
       result.push(r);
     } else if (r.id) {
-      const points = await loadRoutePoints(r.id).catch(() => [] as TrackPoint[]);
+      const points = await loadRoutePoints(r.id, r.pointCount);
       result.push({ ...r, points });
-    }
+    } else throw new IncompleteRouteError();
     done++;
     onProgress?.(done, routes.length);
   }

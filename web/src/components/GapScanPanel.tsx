@@ -3,6 +3,7 @@ import type { Route, TrackPoint } from '../firebase/data';
 import { updateRoutePoints, updateRouteGapsOk, restoreRoutePoints } from '../firebase/data';
 import { routeGapStats, bridgeGapsFully, removeGeoWarps, recalcSpeeds } from '../utils/gapBridge';
 import type { GapStats } from '../utils/gapBridge';
+import { completePoints } from '../../../shared/src/routePoints';
 
 function haversineKm(a: TrackPoint, b: TrackPoint): number {
   const R = 6371;
@@ -17,6 +18,7 @@ function statsOf(points: TrackPoint[]) {
   for (let i = 1; i < points.length; i++) totalDistance += haversineKm(points[i - 1], points[i]);
   const speeds = points.map(p => p.speed).filter(s => s > 0 && s <= 300);
   return {
+    pointCount: points.length, startTime: points[0].timestamp, endTime: points[points.length - 1].timestamp,
     totalDistance,
     avgSpeed: speeds.length ? speeds.reduce((s, v) => s + v) / speeds.length : 0,
     maxSpeed: speeds.reduce((m, s) => s > m ? s : m, 0),
@@ -57,7 +59,7 @@ export default function GapScanPanel({ open, onClose, routes, onSelectRoute, onU
   const rows: ScanRow[] = useMemo(() => {
     if (!open) return [];
     return routes
-      .filter(r => r.points && r.points.length >= 2)
+      .filter(r => completePoints(r.points, r.pointCount) && r.points.length >= 2)
       .map(r => ({ route: r, stats: routeGapStats(r.points) }))
       .filter(x => x.stats.count > 0)
       .sort((a, b) => b.stats.maxKm - a.stats.maxKm);
@@ -83,8 +85,8 @@ export default function GapScanPanel({ open, onClose, routes, onSelectRoute, onU
         : '自動修復できる箇所なし（✂️区間修正で手動対応可）';
     }
     const fixed = recalcSpeeds(r.points);
-    await updateRoutePoints(route.id!, fixed);
-    onUpdateRoute({ ...route, points: fixed, ...statsOf(fixed), hasBackup: true, backupAt: Date.now() });
+    const backupAt = await updateRoutePoints(route, fixed);
+    onUpdateRoute({ ...route, points: fixed, ...statsOf(fixed), hasBackup: true, backupAt });
     const parts: string[] = [];
     if (cleaned.removed > 0) parts.push(`飛び${cleaned.removed}点除去`);
     if (r.bridged > 0) parts.push(`${r.bridged}か所補間${r.tunnelBridged > 0 ? `（トンネル${r.tunnelBridged}）` : ''}`);
@@ -136,8 +138,8 @@ export default function GapScanPanel({ open, onClose, routes, onSelectRoute, onU
     if (!confirm(`「${route.name || '（無名）'}」を修復前の状態に戻しますか？\n（交換式なので、もう一度押すと修復後の状態に戻せます）`)) return;
     setRepairingId(route.id!);
     try {
-      const pts = await restoreRoutePoints(route.id!);
-      onUpdateRoute({ ...route, points: pts, ...statsOf(pts), hasBackup: true, backupAt: Date.now() });
+      const { points: pts, backupAt } = await restoreRoutePoints(route);
+      onUpdateRoute({ ...route, points: pts, ...statsOf(pts), hasBackup: true, backupAt });
       setLastResult(prev => ({ ...prev, [route.id!]: '修復前の状態に戻しました' }));
     } catch (e) {
       setLastResult(prev => ({ ...prev, [route.id!]: `エラー: ${e instanceof Error ? e.message : String(e)}` }));
