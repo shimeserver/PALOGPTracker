@@ -51,6 +51,13 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .sidebar, .sidebar *, .territory { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 .workspace { display: flex; height: 100dvh; overflow: hidden; }
 .map-area { flex: 1; position: relative; min-width: 0; min-height: 0; }
+.route-sync {
+  position: absolute; z-index: 10; bottom: 20px; left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 90%; display: flex; align-items: center; gap: 12px;
+  background: var(--panel); color: var(--fg); padding: 12px 16px; border-radius: 12px;
+  border: 1px solid var(--edge); box-shadow: 0 3px 14px #0002; font-size: 14px;
+}
+.route-sync button { white-space: nowrap; }
 .sidebar { width: clamp(400px, 31vw, 486px); flex: none; background: var(--panel); display: flex; flex-direction: column; border-right: 1px solid var(--edge); }
 .masthead, .log-totals, .territory header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .masthead { padding: 18px; }

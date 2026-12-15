@@ -12,8 +12,9 @@ import PrefectureMapPanel from '../components/PrefectureMapPanel';
 import GapScanPanel from '../components/GapScanPanel';
 import StatsPanel from '../components/StatsPanel';
 import SegmentsPanel, { type SegmentOverlay } from '../components/SegmentsPanel';
-import { getUserRoutes, deleteRoute, getUserTags, hydrateRoutePoints, getUserCars, getFuelLogs } from '../firebase/data';
-import { routeFingerprint, getCachedPoints, putCachedPoints, deleteCachedPoints, clearPointsCache } from '../utils/pointsCache';
+import { getUserRoutes, getRoute, deleteRoute, getUserTags, hydrateRoutePoints, getUserCars, getFuelLogs } from '../firebase/data';
+import { getCachedPoints, putCachedPoints, deleteCachedPoints, clearPointsCache } from '../utils/pointsCache';
+import { completePoints } from '../../../shared/src/routePoints';
 import type { Route, TagDef, Car, FuelLog } from '../firebase/data';
 import { buildFuelProfiles, estimateFuelCost, type MaintDueItem } from '../utils/carMetrics';
 import type { MapSettings } from '../components/SettingsPanel';
@@ -30,7 +31,12 @@ export default function MainPage({ user }: Props) {
   const [tab, setTab]                       = useState<Tab>('routes');
   const [routes, setRoutes]                 = useState<Route[]>([]);
   const [routesLoading, setRoutesLoading]   = useState(true);
-  const [selectedRoute, setSelectedRoute]   = useState<Route | null>(null);
+  const [selectedId, setSelectedId] = useState<string>();
+  const setSelectedRoute = useCallback((r: Route | null) => setSelectedId(r?.id), []);
+  const selectedRoute = routes.find(r => r.id === selectedId) ?? null;
+  const waiting = selectedRoute && !completePoints(selectedRoute.points, selectedRoute.pointCount);
+  const [failed, setFailed] = useState<Set<string>>(new Set());
+  const generation = useRef(0);
   const [showAllRoutes, setShowAllRoutes]   = useState(false);
   const [mapSettings, setMapSettings]       = useState<MapSettings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen]     = useState(false);
@@ -67,21 +73,46 @@ export default function MainPage({ user }: Props) {
 
   // チャンク形式ルートの points をバックグラウンドで補充（一覧表示は先に出す）。
   // IndexedDBキャッシュ優先: 点列が変わっていないルートはFirestore読み取りゼロで即復元。
-  const hydrate = (list: Route[]) => {
-    hydrateRoutePoints(list, (routeId, points) => {
-      setRoutes(prev => prev.map(r => r.id === routeId ? { ...r, points } : r));
-      setSelectedRoute(prev => prev?.id === routeId ? { ...prev, points } : prev);
-    }, {
-      get: r => getCachedPoints(r.id!, routeFingerprint(r)),
-      put: (r, points) => putCachedPoints(r.id!, routeFingerprint(r), points),
-    }).catch(() => {});
+  const reloadRoutes = useCallback(() => {
+    const request = ++generation.current;
+    setRoutesLoading(true);
+    void getUserRoutes(user.uid).then(list => {
+      if (request !== generation.current) return;
+      setRoutes(list);
+      setRoutesLoading(false);
+      setFailed(new Set());
+      return hydrateRoutePoints(list, (routeId, points) => {
+        if (request !== generation.current) return;
+        setRoutes(prev => prev.map(r => r.id === routeId ? { ...r, points } : r));
+      }, {
+        get: getCachedPoints,
+        put: (r, points) => request === generation.current ? putCachedPoints(r, points) : Promise.resolve(),
+      }, id => {
+        if (request === generation.current) setFailed(prev => new Set(prev).add(id));
+      });
+    }).catch(() => { if (request === generation.current) setRoutesLoading(false); });
+  }, [user.uid]);
+
+  const retryRoute = async (id: string) => {
+    const request = generation.current;
+    setFailed(prev => { const next = new Set(prev); next.delete(id); return next; });
+    try {
+      const fresh = await getRoute(id);
+      if (!fresh) throw new Error('ルートが見つかりません');
+      if (request !== generation.current) return;
+      setRoutes(prev => prev.map(r => r.id === id ? fresh : r));
+      void putCachedPoints(fresh, fresh.points);
+    } catch {
+      if (request === generation.current) setFailed(prev => new Set(prev).add(id));
+    }
   };
 
   useEffect(() => {
-    getUserRoutes(user.uid).then(r => { setRoutes(r); setRoutesLoading(false); hydrate(r); });
+    reloadRoutes();
     getUserTags(user.uid).then(setTags);
     getUserCars(user.uid).then(setCars).catch(() => {}); // 車両フィルタ用（CarsPanelを開かなくても必要）
-  }, [user.uid]);
+    return () => { generation.current++; };
+  }, [user.uid, reloadRoutes]);
 
   const carIdsKey = cars.map(c => c.id).join(',');
   useEffect(() => {
@@ -117,11 +148,6 @@ export default function MainPage({ user }: Props) {
     return list;
   }, [routes, carFilter, dateFrom, dateTo, cars, tags]);
 
-  const reloadRoutes = () => {
-    setRoutesLoading(true);
-    getUserRoutes(user.uid).then(r => { setRoutes(r); setRoutesLoading(false); hydrate(r); });
-  };
-
   const reloadTags = () => getUserTags(user.uid).then(setTags);
 
   const handleDelete = async (route: Route) => {
@@ -134,12 +160,8 @@ export default function MainPage({ user }: Props) {
 
   const handleUpdateRoute = (route: Route) => {
     setRoutes(prev => prev.map(r => r.id === route.id ? route : r));
-    if (selectedRoute?.id === route.id) setSelectedRoute(route);
     // 修復・区間修正後の点列をキャッシュにも反映（次回起動時の再フェッチを防ぐ）
-    if (route.id && route.points.length > 0) {
-      const endTime = route.points[route.points.length - 1].timestamp;
-      putCachedPoints(route.id, routeFingerprint({ ...route, pointCount: route.points.length, endTime }), route.points).catch(() => {});
-    }
+    void putCachedPoints(route, route.points);
   };
 
   const startCreateRoute = () => {
@@ -154,9 +176,7 @@ export default function MainPage({ user }: Props) {
     setRoutes(prev => [route, ...prev.filter(r => r.id !== route.id)].sort((a, b) => b.startTime - a.startTime));
     setSelectedRoute(route);
     setShowAllRoutes(false);
-    if (route.id && route.points.length > 0) {
-      putCachedPoints(route.id, routeFingerprint(route), route.points).catch(() => {});
-    }
+    void putCachedPoints(route, route.points);
   };
 
   const handleFocusLandmark = (lm: Landmark) => {
@@ -249,7 +269,8 @@ export default function MainPage({ user }: Props) {
               onOpenGapScan={() => setGapScanOpen(true)}
               onOpenStats={() => setStatsOpen(true)}
               tags={tags}
-              onUpdateRoute={handleUpdateRoute}
+              onUpdateRoute={route => setRoutes(prev => prev.map(r => r.id === route.id
+                ? { ...r, name: route.name, tags: route.tags, mode: route.mode } : r))}
               onTagsChange={reloadTags}
               activeCar={activeCar}
               carWarning={carWarning}
@@ -298,9 +319,17 @@ export default function MainPage({ user }: Props) {
       </aside>
 
       <div className="map-area">
+        {waiting && selectedId && (
+          <div className="route-sync" role="status">
+            {failed.has(selectedId) ? <>
+              GPSデータをすべて取得できませんでした。同期状況や通信環境を確認してください。
+              <button className="btn-primary" onClick={() => void retryRoute(selectedId)}>再読み込み</button>
+            </> : 'GPSデータを同期中…'}
+          </div>
+        )}
         <RouteMapView
           ref={mapViewRef}
-          route={selectedRoute}
+          route={waiting ? null : selectedRoute}
           allRoutes={showAllRoutes ? visibleRoutes : []}
           userId={user.uid}
           mapSettings={mapSettings}

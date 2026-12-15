@@ -1,10 +1,11 @@
 import {
-  collection, getDocs, query, where, Timestamp, doc, getDoc, deleteDoc, updateDoc, addDoc,
-  orderBy, writeBatch, deleteField, arrayRemove, runTransaction
+  collection, getDocs, query, where, Timestamp, doc, deleteDoc, updateDoc, addDoc,
+  orderBy, writeBatch, deleteField, arrayRemove, runTransaction, getDocsFromServer, getDocFromServer
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from './config';
 import { resizeImage } from '../utils/imageResize';
+import { collectPoints, completePoints, IncompleteRouteError, retryIncomplete } from '../../../shared/src/routePoints';
 
 // --- 愛車 ---
 export interface Car {
@@ -119,7 +120,7 @@ async function writeChunkDocs(
   finalizeDoc?: Record<string, unknown>
 ): Promise<void> {
   // 既存チャンクを消してから書き直す（チャンク数が減るケースに対応）
-  const old = await getDocs(collection(db, 'routes', routeId, col));
+  const old = await getDocsFromServer(collection(db, 'routes', routeId, col));
   if (!old.empty) {
     const delBatch = writeBatch(db);
     old.docs.forEach(d => delBatch.delete(d.ref));
@@ -131,7 +132,8 @@ async function writeChunkDocs(
     const isLast = start + CHUNKS_PER_COMMIT >= chunkCount;
     for (let i = start; i < Math.min(start + CHUNKS_PER_COMMIT, chunkCount); i++) {
       batch.set(doc(db, 'routes', routeId, col, String(i).padStart(4, '0')),
-        { i, points: points.slice(i * PTS_CHUNK, (i + 1) * PTS_CHUNK) });
+        { i, ...(i === 0 ? { pointCount: points.length } : {}),
+          points: points.slice(i * PTS_CHUNK, (i + 1) * PTS_CHUNK) });
     }
     if (isLast && finalizeDoc) batch.update(doc(db, 'routes', routeId), finalizeDoc);
     await batch.commit();
@@ -142,9 +144,9 @@ export async function writeRoutePointChunks(routeId: string, points: TrackPoint[
   await writeChunkDocs(routeId, 'pts', points);
 }
 
-export async function loadRoutePoints(routeId: string): Promise<TrackPoint[]> {
-  const snap = await getDocs(query(collection(db, 'routes', routeId, 'pts'), orderBy('i')));
-  return snap.docs.flatMap(d => (d.data().points ?? []) as TrackPoint[]);
+export async function loadRoutePoints(routeId: string, expected: number | undefined): Promise<TrackPoint[]> {
+  const snap = await getDocsFromServer(query(collection(db, 'routes', routeId, 'pts'), orderBy('i')));
+  return collectPoints<TrackPoint>(snap.docs, expected);
 }
 
 async function deleteRoutePointChunks(routeId: string): Promise<void> {
@@ -202,7 +204,7 @@ export async function getUserRoutes(userId: string): Promise<Route[]> {
     return {
       id: d.id, ...data,
       tags: data.tags || [],
-      points: data.points || [], // チャンク形式は空配列（hydrateRoutePoints で後から補充）
+      points: completePoints(data.points, data.pointCount) ? data.points : [],
       startTime: toMs(data.startTime),
       endTime: toMs(data.endTime),
       createdAt: toMs(data.createdAt),
@@ -219,9 +221,10 @@ export async function hydrateRoutePoints(
   cache?: {
     get: (route: Route) => Promise<TrackPoint[] | null>;
     put: (route: Route, points: TrackPoint[]) => Promise<void>;
-  }
+  },
+  onFailure?: (routeId: string) => void,
 ): Promise<void> {
-  const targets = routes.filter(r => r.id && (!r.points || r.points.length === 0));
+  const targets = routes.filter(r => r.id && !completePoints(r.points, r.pointCount));
   const CONCURRENCY = 4;
   let idx = 0;
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, targets.length) }, async () => {
@@ -229,26 +232,24 @@ export async function hydrateRoutePoints(
       const r = targets[idx++];
       try {
         if (cache) {
-          const cached = await cache.get(r);
-          if (cached && cached.length > 0) { cb(r.id!, cached); continue; }
+          const cached = await cache.get(r).catch(() => null);
+          if (completePoints(cached, r.pointCount)) { cb(r.id!, cached); continue; }
         }
-        const pts = await loadRoutePoints(r.id!);
-        if (pts.length > 0) {
-          cb(r.id!, pts);
-          if (cache) cache.put(r, pts).catch(() => {});
-        }
-      } catch { /* 個別失敗は無視 */ }
+        const pts = await retryIncomplete(() => loadRoutePoints(r.id!, r.pointCount));
+        cb(r.id!, pts);
+        if (cache) cache.put(r, pts).catch(() => {});
+      } catch { onFailure?.(r.id!); }
     }
   }));
 }
 
 export async function getRoute(routeId: string): Promise<Route | null> {
-  const snap = await getDoc(doc(db, 'routes', routeId));
+  const snap = await getDocFromServer(doc(db, 'routes', routeId));
   if (!snap.exists()) return null;
   const data = snap.data();
-  const points: TrackPoint[] = Array.isArray(data.points) && data.points.length > 0
+  const points: TrackPoint[] = completePoints<TrackPoint>(data.points, data.pointCount)
     ? data.points
-    : await loadRoutePoints(routeId); // チャンク形式
+    : await loadRoutePoints(routeId, data.pointCount); // チャンク形式
   return {
     id: snap.id, ...data,
     tags: data.tags || [],
@@ -298,25 +299,29 @@ function computeRouteStats(points: TrackPoint[]) {
   return { totalDistance, avgSpeed, maxSpeed, endTime: points[points.length - 1].timestamp };
 }
 
-// 現在の点列（チャンク or 旧形式本体）を読み出す。バックアップ・復元共用
-async function readCurrentPoints(routeId: string): Promise<TrackPoint[]> {
-  const points = await loadRoutePoints(routeId);
-  if (points.length > 0) return points;
-  const snap = await getDoc(doc(db, 'routes', routeId));
-  return (snap.data()?.points ?? []) as TrackPoint[];
+// 比較するのは編集前の点数。切り取り・延長で編集後の長さは正当に変わりうる。
+async function readCurrentPoints(base: Route): Promise<TrackPoint[]> {
+  if (!base.id || !completePoints(base.points, base.pointCount)) throw new IncompleteRouteError();
+  const current = await getRoute(base.id);
+  if (!current || current.points.length !== base.points.length || current.endTime !== base.endTime ||
+      current.points.some((p, index) => {
+        const q = base.points[index];
+        return p.lat !== q.lat || p.lng !== q.lng || p.timestamp !== q.timestamp ||
+          p.speed !== q.speed || p.alt !== q.alt;
+      })) {
+    throw new Error('ルートが更新されました。再読み込みしてから編集してください。');
+  }
+  return current.points;
 }
 
-export async function updateRoutePoints(routeId: string, points: TrackPoint[]): Promise<void> {
+export async function updateRoutePoints(base: Route, points: TrackPoint[]): Promise<number> {
+  if (points.length < 2) throw new IncompleteRouteError();
+  const current = await readCurrentPoints(base);
+  const routeId = base.id!;
   // 上書き前に現在の点列を1世代だけバックアップ（「修復前に戻す」用）。
-  // バックアップ失敗は本処理を止めない（hasBackupが立たないだけ）。
-  let backedUp = false;
-  try {
-    const current = await readCurrentPoints(routeId);
-    if (current.length >= 2) {
-      await writeChunkDocs(routeId, 'bak', current);
-      backedUp = true;
-    }
-  } catch { /* バックアップ失敗時は上書きのみ実行 */ }
+  if (current.length < 2) throw new IncompleteRouteError();
+  await writeChunkDocs(routeId, 'bak', current);
+  const backupAt = Date.now();
   const { totalDistance, avgSpeed, maxSpeed, endTime } = computeRouteStats(points);
   // pointsはチャンク側に保存し、本体からは除去（旧形式ルートもこの操作でチャンク化される）。
   // メタ更新は最終チャンクと同一コミット（キャッシュのフィンガープリント整合性のため）。
@@ -326,27 +331,30 @@ export async function updateRoutePoints(routeId: string, points: TrackPoint[]): 
     totalDistance, avgSpeed, maxSpeed,
     startTime: Timestamp.fromMillis(points[0].timestamp),
     endTime: Timestamp.fromMillis(endTime),
-    ...(backedUp ? { hasBackup: true, backupAt: Date.now() } : {}),
+    hasBackup: true, backupAt,
   });
+  return backupAt;
 }
 
 // 「修復前に戻す」: 現在の点列とバックアップを入れ替える。
 // 交換式なのでもう一度実行すると修復後の状態に戻れる（押し間違いも安全）。
-export async function restoreRoutePoints(routeId: string): Promise<TrackPoint[]> {
-  const bakSnap = await getDocs(query(collection(db, 'routes', routeId, 'bak'), orderBy('i')));
-  const bakPoints = bakSnap.docs.flatMap(d => (d.data().points ?? []) as TrackPoint[]);
+export async function restoreRoutePoints(base: Route) {
+  const current = await readCurrentPoints(base);
+  const routeId = base.id!;
+  const bakSnap = await getDocsFromServer(query(collection(db, 'routes', routeId, 'bak'), orderBy('i')));
+  const bakPoints = collectPoints<TrackPoint>(bakSnap.docs);
   if (bakPoints.length < 2) throw new Error('バックアップがありません');
-  const current = await readCurrentPoints(routeId);
   const { totalDistance, avgSpeed, maxSpeed, endTime } = computeRouteStats(bakPoints);
   await writeChunkDocs(routeId, 'bak', current); // 現在値をbakへ（交換）
+  const backupAt = Date.now();
   await writeChunkDocs(routeId, 'pts', bakPoints, {
     points: deleteField(), ptsChunked: true, pointCount: bakPoints.length,
     totalDistance, avgSpeed, maxSpeed,
     startTime: Timestamp.fromMillis(bakPoints[0].timestamp),
     endTime: Timestamp.fromMillis(endTime),
-    hasBackup: true, backupAt: Date.now(),
+    hasBackup: true, backupAt,
   });
-  return bakPoints;
+  return { points: bakPoints, backupAt };
 }
 
 export async function deleteAllUserLandmarks(userId: string): Promise<number> {
