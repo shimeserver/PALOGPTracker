@@ -2,6 +2,8 @@ import { useScreenStyles, type ScreenColors } from '../../src/components/drive/s
 import { useState, useEffect } from 'react';
 import { useUiStore } from '../../src/store/uiStore';
 import { Dashboard } from '../../src/components/drive/Dashboard';
+import { UpdateNotice } from '../../src/components/AppUpdate';
+import { updateBlocked, useAppUpdateStore } from '../../src/store/appUpdateStore';
 import { View, Text, TouchableOpacity, StyleSheet, Alert, TextInput, Modal, ScrollView } from 'react-native';
 import { router } from 'expo-router';
 import HelpModal from '../../src/components/HelpModal';
@@ -233,11 +235,15 @@ export default function TrackScreen() {
     setRouteName('');
   };
 
-  const hasNotice = !!(gpsError || storageError || pendingCount || (!isTracking && (maintenanceDue.length || recovery || recoveryUnreadable)));
+  const updateAvailable = useAppUpdateStore(s => !!s.release && s.release.version !== s.dismissed && s.automatic);
+  const blocked = useTrackingStore(updateBlocked);
+  const showUpdate = updateAvailable && !blocked && !starting && !recovery && !recoveryUnreadable && !result;
+  const hasNotice = !!(showUpdate || gpsError || storageError || pendingCount || (!isTracking && (maintenanceDue.length || recovery || recoveryUnreadable)));
   const notices = hasNotice ? (
     <ScrollView style={{ maxHeight: '32%', flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 6 }}>
       {gpsError && <Text style={styles.error}>{gpsError}</Text>}
       {storageError && <Text style={styles.error}>{storageError}</Text>}
+      {showUpdate && <UpdateNotice />}
       {/* 電源断バックアップ復元バナー */}
       {recovery && !isTracking && (
         <View style={styles.recoveryBanner}>

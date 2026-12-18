@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCarStore } from '../../src/store/carStore';
 import { useUiStore } from '../../src/store/uiStore';
 import { useTrackingStore } from '../../src/store/trackingStore';
+import { supportsUpdates, updateBlocked, useAppUpdateStore } from '../../src/store/appUpdateStore';
 import { useAuthStore } from '../../src/store/authStore';
 
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -33,6 +34,16 @@ export default function TabLayout() {
   const lastMaintRefreshRef = useRef(0);
   const setHelpTarget = useUiStore(s => s.setHelpTarget);
   const backupNow = useTrackingStore(s => s.backupNow);
+  const blocked = useTrackingStore(updateBlocked);
+  const updateAvailable = useAppUpdateStore(s => !!s.release);
+
+  useEffect(() => {
+    if (!supportsUpdates || !userId || blocked) return;
+    const refresh = () => void useAppUpdateStore.getState().check();
+    refresh();
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
+    return () => sub.remove();
+  }, [userId, blocked]);
 
   // 記録中にアプリがバックグラウンドへ行く瞬間に即バックアップ
   // （電源断・強制終了・OSキルへの備え。通常の30点ごとバックアップの補完）
@@ -82,6 +93,10 @@ export default function TabLayout() {
           return (
             <View>
               <Ionicons name={focused ? tab.activeIcon : tab.icon} size={22} color={color} />
+              {tab.name === 'settings' && updateAvailable && !blocked && (
+                <View accessibilityLabel="アプリの更新あり" style={{ position: 'absolute', top: -2, right: -4, width: 9, height: 9,
+                  borderRadius: 5, backgroundColor: theme.accent, borderWidth: 1, borderColor: theme.bg }} />
+              )}
               {tab.name === 'cars' && maintenanceWarning && (
                 <View style={{ position: 'absolute', top: -2, right: -4, width: 8, height: 8, borderRadius: 4, backgroundColor: '#ef4444', borderWidth: 1, borderColor: '#fff' }} />
               )}

@@ -11,8 +11,8 @@ import { useCarStore } from '../../src/store/carStore';
 import { deleteAllUserRoutes } from '../../src/firebase/routes';
 import { collection, getDocs, query, where, deleteDoc } from 'firebase/firestore';
 import ExternalGpsSettings from '../../src/components/ExternalGpsSettings';
-
-const VERSION = require('../../package.json').version as string;
+import { AppUpdateCard } from '../../src/components/AppUpdate';
+import { currentVersion as VERSION, supportsUpdates } from '../../src/store/appUpdateStore';
 
 const PRIVACY_POLICY = `プライバシーポリシー
 
@@ -31,6 +31,7 @@ PALOGPTracker（以下「本アプリ」）は、以下の情報を収集・利�
 ・Firebase（Google）：認証・データ保存・ストレージ
 ・Google Maps Platform：スポット検索機能（検索時のみ）
 ・OpenStreetMap：地図表示（位置情報の送信なし）
+・GitHub：Android版の更新確認とダウンロード（位置情報・走行記録・アカウント情報の送信なし）
 
 【データ削除】
 設定画面からルート・スポットデータを削除できます。アカウント削除はお問い合わせください。
@@ -117,6 +118,10 @@ export default function SettingsScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ padding: 16 }}>
+      {supportsUpdates && <>
+        <Text style={styles.sectionTitle}>アプリのアップデート</Text>
+        <AppUpdateCard />
+      </>}
       <Text style={styles.sectionTitle}>外観</Text>
       <TouchableOpacity style={[styles.card, styles.skin]} onPress={() => setAppearance(true)}>
         <Ionicons name={colors.day ? 'sunny-outline' : 'moon-outline'} size={22} color={colors.accent} />
@@ -154,11 +159,13 @@ export default function SettingsScreen() {
 
       <Text style={styles.sectionTitle}>このアプリについて</Text>
       <View style={styles.card}>
-        <View style={styles.aboutRow}>
-          <Text style={styles.aboutLabel}>バージョン</Text>
-          <Text style={styles.aboutValue}>v{VERSION}</Text>
-        </View>
-        <View style={styles.divider} />
+        {!supportsUpdates && <>
+          <View style={styles.aboutRow}>
+            <Text style={styles.aboutLabel}>バージョン</Text>
+            <Text style={styles.aboutValue}>v{VERSION}</Text>
+          </View>
+          <View style={styles.divider} />
+        </>}
         <TouchableOpacity style={styles.aboutRow} onPress={() => setModal('privacy')}>
           <Text style={styles.aboutLabel}>プライバシーポリシー</Text>
           <Text style={styles.chevron}>›</Text>
