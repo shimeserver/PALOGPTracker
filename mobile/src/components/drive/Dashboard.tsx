@@ -33,10 +33,7 @@ function Source({ theme }: { theme: DriveTheme }) {
   const retry = external && isTracking && ['notFound', 'off', 'error'].includes(gps.status);
   const text = live && gps.lastFix
     ? (gps.deviceName ?? 'RaceBox') + ' ' + gps.measuredHz + ' Hz'
-    : !external ? 'スマホGPS'
-    : !isTracking ? 'RaceBox 自動接続'
-    : retry ? 'スマホGPS · 再検索'
-    : gps.status === 'connected' ? 'スマホGPS · 測位待ち' : 'スマホGPS · 接続中';
+    : retry ? 'スマホGPS · 再検索' : 'スマホGPS';
   const choose = () => Alert.alert('移動手段', '記録開始前に変更できます', modes.map(m => ({
     text: m.label, onPress: () => setTrackingMode(m.name),
   })), { cancelable: true });
@@ -76,7 +73,7 @@ export function Dashboard({ notices, onStart, onStop, starting }: Props) {
   const theme = useMemo(() => driveTheme(prefs), [prefs]);
   const { bg, fg, sub, edge, box, accent, day, onAccent } = theme;
   const { isTracking, isPaused, isSaving, currentDistance, currentSpeed, currentPoints,
-    startTime, pauseTracking, resumeTracking } = useTrackingStore();
+    startTime, switchingGps, lastFixAt, pauseTracking, resumeTracking } = useTrackingStore();
   const [appearance, setAppearance] = useState(false);
   const [full, setFull] = useState(false);
   const toggle = useCallback(() => setFull(v => !v), []);
@@ -108,15 +105,17 @@ export function Dashboard({ notices, onStart, onStop, starting }: Props) {
   const time = formatDuration(startTime ? now - startTime : 0);
   const paused = isTracking && isPaused;
   const retry = !isTracking && currentPoints.length >= 2;
-  const status = isSaving ? '保存中' : paused ? '一時停止中' : isTracking ? '記録中' : retry ? '未保存' : '待機中';
+  const stale = isTracking && !paused && now - (lastFixAt ?? startTime ?? now) >= 60000;
+  const status = isSaving ? '保存中' : paused ? '一時停止中' : stale ? 'GPS受信待ち'
+    : isTracking ? (lastFixAt ? '記録中' : '測位待ち') : retry ? '未保存' : '待機中';
   const tool = (name: IconName, label: string, onPress: () => void) => (
     <TouchableOpacity accessibilityLabel={label} style={s.tool} onPress={onPress}>
       <Ionicons name={name} size={20} color={fg} />
     </TouchableOpacity>
   );
   const button = (icon: IconName, label: string, onPress: () => void, primary: boolean) => (
-    <TouchableOpacity onPress={onPress} disabled={isSaving || starting}
-      style={[s.button, { backgroundColor: primary ? accent : box, height: compact ? 45 : 52, opacity: isSaving || starting ? 0.65 : 1 }]}>
+    <TouchableOpacity onPress={onPress} disabled={isSaving || switchingGps || starting}
+      style={[s.button, { backgroundColor: primary ? accent : box, height: compact ? 45 : 52, opacity: isSaving || switchingGps || starting ? 0.65 : 1 }]}>
       <Ionicons name={icon} size={16} color={primary ? onAccent : '#ef5045'} />
       <Text adjustsFontSizeToFit numberOfLines={1} style={[s.buttonText, { color: primary ? onAccent : fg }]}>{label}</Text>
     </TouchableOpacity>
@@ -162,8 +161,8 @@ export function Dashboard({ notices, onStart, onStop, starting }: Props) {
           {width > (wide ? 750 : 385) && <Text style={[s.word, { color: sub }]}>GP TRACKER</Text>}
         </TouchableOpacity>
         <View style={s.item}>
-          <View style={[s.dot, { backgroundColor: isTracking && !paused ? '#ff5347' : sub }]} />
-          <Text style={[s.label, { color: fg }]}>{status}</Text>
+          <View style={[s.dot, { backgroundColor: stale ? '#f59e0b' : isTracking && !paused ? '#ff5347' : sub }]} />
+          <Text style={[s.label, { color: stale ? (day ? '#984700' : '#ffbd61') : fg }]}>{status}</Text>
         </View>
         {wide && <Source theme={theme} />}
         <View style={s.tools}>

@@ -42,7 +42,7 @@ function haversine(p1: { lat: number; lng: number }, p2: { lat: number; lng: num
 
 export default function TrackScreen() {
   const { colors, styles } = useScreenStyles(makeStyles);
-  const { isTracking, storageError, isSaving, startTracking, stopTracking, trackingMode, resumeFromRecovery } = useTrackingStore();
+  const { isTracking, gpsError, storageError, isSaving, startTracking, stopTracking, trackingMode, resumeFromRecovery } = useTrackingStore();
   const { user } = useAuthStore();
   const activeCar = useCarStore(s => s.activeCar);
   const maintenanceDue = useCarStore(s => s.maintenanceDue);
@@ -233,9 +233,10 @@ export default function TrackScreen() {
     setRouteName('');
   };
 
-  const hasNotice = !!(storageError || pendingCount || (!isTracking && (maintenanceDue.length || recovery || recoveryUnreadable)));
+  const hasNotice = !!(gpsError || storageError || pendingCount || (!isTracking && (maintenanceDue.length || recovery || recoveryUnreadable)));
   const notices = hasNotice ? (
     <ScrollView style={{ maxHeight: '32%', flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 6 }}>
+      {gpsError && <Text style={styles.error}>{gpsError}</Text>}
       {storageError && <Text style={styles.error}>{storageError}</Text>}
       {/* 電源断バックアップ復元バナー */}
       {recovery && !isTracking && (
