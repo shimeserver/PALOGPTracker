@@ -1,3 +1,4 @@
+import { phone, readJournal, onPhoneFix, toLocation, Journal, requestGpsNotifications } from './phoneGps';
 import { create } from 'zustand';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
@@ -21,6 +22,11 @@ export interface RecoveryData {
 }
 
 export async function loadRecovery(): Promise<RecoveryData | null> {
+  const saved = await loadJsRecovery();
+  return mergeJournal(saved, await readJournal());
+}
+
+async function loadJsRecovery(): Promise<RecoveryData | null> {
   return storageOperation(async () => {
     let saved: RecoveryData | null;
     try {
@@ -51,15 +57,16 @@ export async function loadRecovery(): Promise<RecoveryData | null> {
 
 export async function clearRecovery(): Promise<void> {
   return storageOperation(async () => {
+    await phone?.clear();
     await AsyncStorage.removeItem(RECOVERY_KEY);
     await removePointData(RECOVERY_V2_KEY);
   });
 }
 
-async function saveRecovery(points: TrackPoint[], startTime: number, mode: TrackingMode) {
+async function saveRecovery(points: TrackPoint[], startTime: number, mode: TrackingMode, append = true) {
   return storageOperation(async () => {
     const data: RecoveryData = { points, startTime, mode, savedAt: Date.now() };
-    await writePointData(RECOVERY_V2_KEY, data, true);
+    await writePointData(RECOVERY_V2_KEY, data, append);
     await AsyncStorage.removeItem(RECOVERY_KEY);
   });
 }
@@ -176,7 +183,109 @@ function isSpike(a: TrackPoint, b: TrackPoint, c: TrackPoint): boolean {
   return (tc < -0.5 && arm > 0.04) || (tc < 0 && arm > 0.1);
 }
 
+// Live fixes and the native journal share the accuracy, jump and spike filters.
+function filterFixes(locations: Location.LocationObject[], mode: TrackingMode,
+  chain: { pending: TrackPoint | null; rejected: number },
+  lastCommitted: () => TrackPoint | undefined, newPoints: TrackPoint[]) {
+  for (const loc of locations) {
+    // 精度が50m超の場合はスキップ（GPSが安定していない）
+    if (loc.coords.accuracy != null && loc.coords.accuracy > 50) continue;
+    // 直前の採用点 = 保留中の点があればそれ、なければ確定済みの末尾
+    const chainPrev = chain.pending ?? lastCommitted();
+    // GPS復帰直後の低精度fixを破棄（最大3点まで）
+    if (chainPrev && loc.timestamp - chainPrev.timestamp > REENTRY_GAP_MS
+      && loc.coords.accuracy != null && loc.coords.accuracy > REENTRY_MAX_ACC_M
+      && chain.rejected < 3) {
+      chain.rejected++;
+      continue;
+    }
+    const pt: TrackPoint = {
+      lat: loc.coords.latitude,
+      lng: loc.coords.longitude,
+      timestamp: loc.timestamp,
+      speed: loc.coords.speed != null && loc.coords.speed >= 0
+        ? loc.coords.speed * 3.6
+        : 0,
+      // 高度(m)。標高プロファイル用。undefinedはFirestoreが拒否するため条件付きで付与
+      ...(loc.coords.altitude != null ? { alt: Math.round(loc.coords.altitude * 10) / 10 } : {}),
+    };
+    // 時刻が戻る/重複する点は捨てる（外部GPS⇔スマホGPS切替時の遅延バッチ対策）
+    if (chainPrev && pt.timestamp <= chainPrev.timestamp) continue;
+    if (chainPrev) {
+      const dtSec = (pt.timestamp - chainPrev.timestamp) / 1000;
+      if (dtSec > 0) {
+        // モード別の絶対上限のみ（速度ベースの複雑な判定は実走を巻き込むため行わない。
+        // 「飛んで戻る」ワープは後段の幾何スパイク判定が受け持つ）
+        const impliedKmh = haversine(chainPrev, pt) / (dtSec / 3600);
+        if (impliedKmh > MODE_MAX_KMH[mode]) continue;
+      }
+    }
+    chain.rejected = 0; // 採用が確定した点のみカウンタをリセット（ジャンプ棄却点では再武装しない）
+    // 1点遅延スパイク判定: (確定末尾, 保留中, 新着) が「飛んで戻る」形なら保留中を破棄
+    const anchor = lastCommitted();
+    if (chain.pending && anchor && isSpike(anchor, chain.pending, pt)) {
+      chain.pending = pt; // スパイクだった保留点を捨て、新着を保留に
+      continue;
+    }
+    if (chain.pending) newPoints.push(chain.pending); // 保留点をスパイクでないと確定
+    chain.pending = pt;
+  }
+}
+
+// Never replace live points (including high-frequency RaceBox data). Only insert missing
+// phone samples, checking both neighbours so a recovered fix cannot create a speed spike.
+function mergeJournal(saved: RecoveryData | null, log: Journal | null): RecoveryData | null {
+  if (!log?.points.length) return saved;
+  if (saved && saved.startTime !== log.startTime) throw new Error('未保存のGPS記録の開始時刻が一致しません');
+  const samples: TrackPoint[] = [];
+  const chain = { pending: null as TrackPoint | null, rejected: 0 };
+  filterFixes(log.points.map(toLocation), log.mode, chain, () => samples[samples.length - 1], samples);
+  if (chain.pending) samples.push(chain.pending);
+  const live = saved?.points ?? [];
+  const points: TrackPoint[] = [];
+  let i = 0;
+  const compatible = (a: TrackPoint, b: TrackPoint) => b.timestamp > a.timestamp &&
+    haversine(a, b) * 3600000 <= MODE_MAX_KMH[log.mode] * (b.timestamp - a.timestamp);
+  for (const pt of samples) {
+    while (i < live.length && live[i].timestamp <= pt.timestamp) points.push(live[i++]);
+    const prev = points[points.length - 1];
+    const next = live[i];
+    // Apply RaceBox priority only against live fixes, never against another recovered
+    // phone sample. Android's nominal 3 s interval can vary by a few milliseconds.
+    if ((i && pt.timestamp - live[i - 1].timestamp < EXTERNAL_PRIORITY_MS - 250) ||
+      (next && next.timestamp - pt.timestamp < EXTERNAL_PRIORITY_MS - 250)) continue;
+    if ((!prev || compatible(prev, pt)) && (!next || compatible(pt, next))) points.push(pt);
+  }
+  while (i < live.length) points.push(live[i++]);
+  if (points.length === live.length) return saved;
+  return { ...saved, startTime: log.startTime, mode: log.mode, points,
+    savedAt: Math.max(saved?.savedAt ?? 0, points[points.length - 1].timestamp) };
+}
+
+async function startGps(session: number, mode: TrackingMode) {
+  if (phone) {
+    if (!await Location.hasServicesEnabledAsync()) throw new Error('スマホの位置情報をオンにしてください');
+    // Remove the persisted task left by earlier versions instead of reusing its runtime.
+    if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) {
+      await Location.stopLocationUpdatesAsync(LOCATION_TASK);
+    }
+    await phone.start(session, mode);
+  } else {
+    await Location.startLocationUpdatesAsync(LOCATION_TASK, LOCATION_OPTIONS);
+  }
+}
+
+async function stopGps() {
+  if (phone) await phone.stop();
+  else if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) {
+    await Location.stopLocationUpdatesAsync(LOCATION_TASK);
+  }
+}
+
 interface TrackingState {
+  lastFixAt: number | null;
+  gpsError: string | null;
+  switchingGps: boolean;
   storageError: string | null;
   isSaving: boolean;
   isTracking: boolean;
@@ -199,6 +308,7 @@ interface TrackingState {
 }
 
 export const useTrackingStore = create<TrackingState>((set, get) => ({
+  lastFixAt: null, gpsError: null, switchingGps: false,
   storageError: null,
   isSaving: false,
   isTracking: false,
@@ -221,48 +331,14 @@ export const useTrackingStore = create<TrackingState>((set, get) => ({
     const mode = get().trackingMode;
     const newPoints: TrackPoint[] = []; // 確定した点（pendingPt はまだ含まない）
     const lastCommitted = () => newPoints[newPoints.length - 1] ?? bufferedPoints[bufferedPoints.length - 1] ?? existing[existing.length - 1];
-    for (const loc of locations) {
-      // 精度が50m超の場合はスキップ（GPSが安定していない）
-      if (loc.coords.accuracy != null && loc.coords.accuracy > 50) continue;
-      // 直前の採用点 = 保留中の点があればそれ、なければ確定済みの末尾
-      const chainPrev = pendingPt ?? lastCommitted();
-      // GPS復帰直後の低精度fixを破棄（最大3点まで）
-      if (chainPrev && loc.timestamp - chainPrev.timestamp > REENTRY_GAP_MS
-        && loc.coords.accuracy != null && loc.coords.accuracy > REENTRY_MAX_ACC_M
-        && reentryRejects < 3) {
-        reentryRejects++;
-        continue;
-      }
-      const pt: TrackPoint = {
-        lat: loc.coords.latitude,
-        lng: loc.coords.longitude,
-        timestamp: loc.timestamp,
-        speed: loc.coords.speed != null && loc.coords.speed >= 0
-          ? loc.coords.speed * 3.6
-          : 0,
-        // 高度(m)。標高プロファイル用。undefinedはFirestoreが拒否するため条件付きで付与
-        ...(loc.coords.altitude != null ? { alt: Math.round(loc.coords.altitude * 10) / 10 } : {}),
-      };
-      // 時刻が戻る/重複する点は捨てる（外部GPS⇔スマホGPS切替時の遅延バッチ対策）
-      if (chainPrev && pt.timestamp <= chainPrev.timestamp) continue;
-      if (chainPrev) {
-        const dtSec = (pt.timestamp - chainPrev.timestamp) / 1000;
-        if (dtSec > 0) {
-          // モード別の絶対上限のみ（速度ベースの複雑な判定は実走を巻き込むため行わない。
-          // 「飛んで戻る」ワープは後段の幾何スパイク判定が受け持つ）
-          const impliedKmh = haversine(chainPrev, pt) / (dtSec / 3600);
-          if (impliedKmh > MODE_MAX_KMH[mode]) continue;
-        }
-      }
-      reentryRejects = 0; // 採用が確定した点のみカウンタをリセット（ジャンプ棄却点では再武装しない）
-      // 1点遅延スパイク判定: (確定末尾, 保留中, 新着) が「飛んで戻る」形なら保留中を破棄
-      const anchor = lastCommitted();
-      if (pendingPt && anchor && isSpike(anchor, pendingPt, pt)) {
-        pendingPt = pt; // スパイクだった保留点を捨て、新着を保留に
-        continue;
-      }
-      if (pendingPt) newPoints.push(pendingPt); // 保留点をスパイクでないと確定
-      pendingPt = pt;
+    const previous = pendingPt;
+    const chain = { pending: pendingPt, rejected: reentryRejects };
+    filterFixes(locations, mode, chain, lastCommitted, newPoints);
+    pendingPt = chain.pending;
+    reentryRejects = chain.rejected;
+    if (pendingPt && pendingPt !== previous) {
+      if (pendingPt.timestamp - (get().lastFixAt ?? 0) >= 1000) set({ lastFixAt: pendingPt.timestamp });
+      if (source === 'external') lastExternalFixTs = pendingPt.timestamp;
     }
     bufferedPoints.push(...newPoints);
     // Keep all accepted fixes; only publish the UI snapshot once a second.
@@ -280,26 +356,31 @@ export const useTrackingStore = create<TrackingState>((set, get) => ({
   },
 
   pauseTracking: async () => {
-    flushPendingPoint();
-    set({ isPaused: true, currentSpeed: 0 });
-    // 一時停止のタイミングでも必ずバックアップ（電源断に備える）
-    const { currentPoints, startTime, trackingMode } = get();
-    if (startTime && currentPoints.length >= 2) {
-      lastBackupLen = currentPoints.length;
-      backup(currentPoints, startTime, trackingMode);
-    }
-    // GPSも止めてバッテリー消費を抑える（再開時に再取得）
-    const running = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
-    if (running) await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => {});
+    if (get().switchingGps || get().isSaving || !get().isTracking || get().isPaused) return;
+    set({ switchingGps: true });
+    try {
+      await stopGps();
+      get().backupNow();
+      set({ isPaused: true, currentSpeed: 0 });
+    } catch {
+      set({ gpsError: 'GPSを一時停止できませんでした。再試行してください。' });
+    } finally { set({ switchingGps: false }); }
   },
   resumeTracking: async () => {
-    set({ isPaused: false });
-    const running = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
-    if (!running) await Location.startLocationUpdatesAsync(LOCATION_TASK, LOCATION_OPTIONS).catch(() => {});
+    const s = get();
+    if (s.switchingGps || s.isSaving || !s.isPaused || !s.startTime) return;
+    set({ switchingGps: true });
+    try {
+      await startGps(s.startTime, s.trackingMode);
+      lastExternalFixTs = 0;
+      set({ isPaused: false, lastFixAt: null, gpsError: null });
+    } catch {
+      set({ gpsError: 'GPSを再開できません。位置情報を確認して再試行してください。' });
+    } finally { set({ switchingGps: false }); }
   },
 
   startTracking: async () => {
-    if (get().isSaving) throw new Error('保存完了までお待ちください');
+    if (get().isSaving || get().isTracking || get().switchingGps) throw new Error('記録処理中です');
     // Fail closed on an unreadable backup instead of replacing it with a new trip.
     // （記録画面に「破棄」の案内が出るので、ユーザーが判断して先へ進める）
     const previous = await loadRecovery().catch(() => {
@@ -313,21 +394,23 @@ export const useTrackingStore = create<TrackingState>((set, get) => ({
     const bg = await Location.requestBackgroundPermissionsAsync();
     if (bg.status !== 'granted') throw new Error('バックグラウンド位置情報の許可が必要です（設定から「常に許可」にしてください）');
 
+    await requestGpsNotifications().catch(() => {});
     await clearRecovery(); // 前回の残存データをクリア
     lastBackupLen = 0;
     lastBackupAt = 0;
     lastExternalFixTs = 0;
     reentryRejects = 0;
     resetBuffer();
-    set({ isTracking: true, isPaused: false, currentPoints: [], currentDistance: 0, storageError: null, startTime: Date.now() });
-
-    await Location.startLocationUpdatesAsync(LOCATION_TASK, LOCATION_OPTIONS);
+    const startTime = Date.now();
+    await startGps(startTime, get().trackingMode);
+    set({ isTracking: true, isPaused: false, currentPoints: [], currentDistance: 0, currentSpeed: 0,
+      lastFixAt: null, gpsError: null, storageError: null, startTime });
   },
 
   // 電源断・強制終了で失われた記録を「続きから」再開する。
   // バックアップ点列を復元して記録状態に戻す（中断区間のギャップは保存時のbridgeGapsが道なりに補間）
   resumeFromRecovery: async (data) => {
-    if (get().isSaving) throw new Error('保存完了までお待ちください');
+    if (get().isSaving || get().isTracking || get().switchingGps) throw new Error('記録処理中です');
     const fg = await Location.requestForegroundPermissionsAsync();
     if (fg.status !== 'granted') throw new Error('位置情報の許可が必要です');
     const bg = await Location.requestBackgroundPermissionsAsync();
@@ -338,32 +421,36 @@ export const useTrackingStore = create<TrackingState>((set, get) => ({
     lastExternalFixTs = 0;
     reentryRejects = 0;
     pendingPt = null;
+    // Recovery may have inserted native fixes into the middle of existing JS chunks.
+    if (phone) await saveRecovery(data.points, data.startTime, data.mode, false);
+    await startGps(data.startTime, data.mode);
     set({
-      isTracking: true, isPaused: false,
+      isTracking: true, isPaused: false, gpsError: null, lastFixAt: null,
       currentPoints: data.points,
       currentDistance: data.points.reduce((sum, point, i) => i ? sum + haversine(data.points[i - 1], point) : sum, 0),
       startTime: data.startTime,
       trackingMode: data.mode,
       currentSpeed: 0,
     });
-    const running = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
-    if (!running) await Location.startLocationUpdatesAsync(LOCATION_TASK, LOCATION_OPTIONS);
   },
 
   stopTracking: async (userId, name, tagIds) => {
-    if (get().isSaving) throw new Error('保存中です');
+    if (get().isSaving || get().switchingGps) throw new Error('記録処理中です');
     set({ isSaving: true });
     try {
-      const isRunning = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
-      if (isRunning) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
+      await stopGps();
       flushPendingPoint();
-      set({ isTracking: false, isPaused: false });
-
-      const { currentPoints, startTime, trackingMode } = get();
+      if (get().isTracking) set({ isPaused: true, currentSpeed: 0 });
+      const { currentPoints: live, startTime, trackingMode } = get();
+      // Keep the paused state (including the save button) if reading the journal fails.
+      const merged = mergeJournal(startTime ? { points: live, startTime, mode: trackingMode, savedAt: Date.now() } : null,
+        await readJournal());
+      const currentPoints = merged?.points ?? live;
+      set({ isTracking: false, isPaused: false, currentPoints, lastFixAt: null, gpsError: null });
       if (currentPoints.length < 2) return null;
 
       // Persist the final point before any network operation can be interrupted.
-      await saveRecovery(currentPoints, startTime!, trackingMode);
+      await saveRecovery(currentPoints, startTime!, trackingMode, !phone);
 
       // トンネル/電波切れのギャップを道なりに補間（車のみ・オンライン時のみ有効、失敗時は直線のまま）
       const points = trackingMode === 'car'
@@ -427,7 +514,7 @@ function flushPendingPoint() {
 // スマホGPSと同じフィルタ（精度・ジャンプ・スパイク）を通す。
 export function addExternalFix(fix: RaceBoxFix) {
   if (!fix.validFix || fix.hAcc > 50) return;
-  lastExternalFixTs = Math.max(lastExternalFixTs, fix.timestamp);
+  if (!Number.isFinite(fix.timestamp) || Math.abs(fix.timestamp - Date.now()) > 10000) return;
   const loc: Location.LocationObject = {
     timestamp: fix.timestamp,
     coords: {
@@ -446,10 +533,23 @@ export function addExternalFix(fix: RaceBoxFix) {
 // バックグラウンドタスク定義（モジュールのトップレベルで必須）
 TaskManager.defineTask(LOCATION_TASK, async ({ data, error }: TaskManager.TaskManagerTaskBody) => {
   if (error) { console.error('[GPS Task]', error); return; }
-  if (data) {
+  if (data && !phone) {
     const { locations } = data as { locations: Location.LocationObject[] };
     useTrackingStore.getState().addPoints(locations);
     publishPoints();
     await storageOperation(async () => {});
+  }
+});
+
+onPhoneFix(fix => {
+  const state = useTrackingStore.getState();
+  if (!state.isTracking || state.isPaused || state.startTime !== fix.session) return;
+  if (fix.writeError) {
+    useTrackingStore.setState({ gpsError: '内蔵GPSの端末保存に失敗しました。空き容量を確認してください。' });
+  } else if (fix.heartbeat) {
+    useTrackingStore.setState({ lastFixAt: fix.heartbeat });
+  } else {
+    state.addPoints([toLocation(fix)]);
+    publishPoints();
   }
 });

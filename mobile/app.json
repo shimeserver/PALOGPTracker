@@ -2,7 +2,7 @@
   "expo": {
     "name": "PALOGPTracker",
     "slug": "palogptracker",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -17,7 +17,7 @@
     },
     "android": {
       "package": "com.palow.palogptracker",
-      "versionCode": 17,
+      "versionCode": 18,
       "config": {
         "googleMaps": {
           "apiKey": "AIzaSyARHyNyziEixlkfFZjqF6G1WE3NKcBl52E"

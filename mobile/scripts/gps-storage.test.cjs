@@ -39,6 +39,7 @@ function environment() {
     async removeItem(key) { values.delete(key); },
   };
   const mocks = {
+    'react-native': { Platform: { OS: 'ios' } },
     '@react-native-async-storage/async-storage': storage,
     'expo-file-system/legacy': {
       documentDirectory: 'file:///documents/',
@@ -951,4 +952,154 @@ test('segment results: a run with a long stop midway is not a personal best', ()
   // 除外しない設定なら自己ベスト
   const [r2] = m.computeSegmentResults(pts, [{ ...seg, stopFilterMin: 0 }], 'route1');
   assert.equal(r2.isNewBest, true);
+});
+
+function phoneEnvironment() {
+  const env = environment();
+  const actions = [];
+  let receive;
+  const native = {
+    data: null, failRead: false,
+    async start(session, mode) {
+      actions.push('start');
+      if (native.failStart) throw Error('start failed');
+      if (!native.data) native.data = { startTime: session, mode, points: [] };
+    },
+    async stop() { actions.push('stop'); },
+    async clear() { actions.push('clear'); native.data = null; },
+    async read() { if (native.failRead) throw Error('journal failed'); return JSON.stringify(native.data); },
+  };
+  const { mocks, ble } = absentRaceBoxMocks();
+  Object.assign(mocks['react-native'], {
+    NativeModules: { PaloPhoneGps: native },
+    DeviceEventEmitter: { addListener(_, cb) { receive = data => cb(JSON.stringify(data)); } },
+  });
+  mocks['react-native'].PermissionsAndroid.check = async () => false;
+  mocks['react-native'].PermissionsAndroid.request = async () => 'denied';
+  mocks['expo-location'] = {
+    ...env.mock('expo-location'), hasServicesEnabledAsync: async () => true,
+    stopLocationUpdatesAsync: async () => { actions.push('legacy-stop'); },
+    startLocationUpdatesAsync: async () => assert.fail('Android must not start the Expo job'),
+  };
+  const load = makeLoader(env, mocks);
+  const tracking = load('store/trackingStore.ts');
+  const store = tracking.useTrackingStore;
+  function fix(ms, deliver = true) {
+    const session = native.data.startTime;
+    const p = { lat: 35 + ms / 1e7, lng: 139, timestamp: session + ms, speed: 10, accuracy: 5 };
+    native.data.points.push(p);
+    if (deliver) receive({ session, ...p });
+    return p;
+  }
+  return { env, load, store, tracking, actions, native, fix, ble, emit: v => receive(v) };
+}
+
+test('Android: no RaceBox in range, stop recovers 3h26 from native fixes even with no JS delivery', async () => {
+  const { env, load, store, tracking, native, actions, fix, ble } = phoneEnvironment();
+  env.values.set('external_gps_settings', JSON.stringify({ enabled: true, deviceId: 'missing' }));
+  await load('store/externalGpsStore.ts').useExternalGpsStore.getState().init();
+  await store.getState().startTracking();
+  await settle();
+  assert.equal(ble.connects, 1);
+  assert.deepEqual(actions, ['clear', 'legacy-stop', 'start']);
+  for (let i = 0; i < 4120; i++) fix(i * 3000, false);
+  assert.equal(store.getState().currentPoints.length, 0);
+  const recovered = await tracking.loadRecovery();
+  assert.equal(recovered.points.length, 4120);
+  await assert.rejects(store.getState().startTracking());
+  const route = await store.getState().stopTracking('user');
+  assert.deepEqual(route.points, recovered.points);
+  assert.equal(route.points[0].speed, 36);
+  assert.equal(native.data, null);
+  assert.deepEqual(actions.slice(-2), ['stop', 'clear']);
+  assert.equal((await load('utils/uploadQueue.ts').getPendingRoutes())[0].points.length, 4120);
+});
+
+test('Android: missing middle and tail are restored, JS and phone samples never double count', async () => {
+  const { store, fix, emit } = phoneEnvironment();
+  await store.getState().startTracking();
+  const t = store.getState().startTime;
+  emit({ session: t - 10000, lat: 35, lng: 139, timestamp: t + 50000, accuracy: 4 });
+  for (let i = 0; i < 8; i++) fix(i * 3000, i < 2 || i === 5);
+  const saved = await store.getState().stopTracking('user');
+  assert.deepEqual(saved.points.map(p => p.timestamp - t), [0, 3000, 6000, 9000, 12000, 15000, 18000, 21000]);
+});
+
+test('Android: RaceBox priority only for accepted fixes, followed by automatic phone fallback', async t => {
+  const { tracking, store, fix } = phoneEnvironment();
+  const start = Date.now();
+  t.mock.method(Date, 'now', () => start);
+  await store.getState().startTracking();
+  fix(0);
+  const external = (ms, lat) => tracking.addExternalFix({
+    validFix: true, hAcc: 1, timestamp: start + ms, speed: 20, lat, lng: 139, altitude: 3,
+  });
+  external(2000, 35.0002);
+  fix(3000);
+  external(4000, 35.0004);
+  external(5000, 40); // impossible jump must not extend priority
+  external(86400000, 35.0005); // bad GNSS clock cannot silence the phone
+  fix(7500);
+  fix(10500);
+  store.getState().backupNow();
+  assert.deepEqual(store.getState().currentPoints.map(p => p.timestamp - start), [0, 2000, 4000, 7500, 10500]);
+  const route = await store.getState().stopTracking('user');
+  assert.deepEqual(route.points.map(p => p.speed), [36, 72, 72, 36, 36]);
+});
+
+test('Android: a failed start or resume never shows recording, stop after a read failure can retry', async () => {
+  const { store, native, fix } = phoneEnvironment();
+  native.failStart = true;
+  await assert.rejects(store.getState().startTracking(), /start failed/);
+  assert.equal(store.getState().isTracking, false);
+  native.failStart = false;
+  await store.getState().startTracking();
+  fix(0, false); fix(3000, false);
+  await store.getState().pauseTracking();
+  native.failStart = true;
+  await store.getState().resumeTracking();
+  assert.ok(store.getState().isPaused && store.getState().gpsError);
+  native.failStart = false;
+  await store.getState().resumeTracking();
+  fix(60000, false);
+  native.failRead = true;
+  await assert.rejects(store.getState().stopTracking('user'), /journal failed/);
+  assert.ok(store.getState().isTracking && store.getState().isPaused);
+  native.failRead = false;
+  assert.equal((await store.getState().stopTracking('user')).points.length, 3);
+});
+
+test('Android: cold recovery after process death blocks overwrite and survives a failed queue write', async () => {
+  const { store, tracking, native, env } = phoneEnvironment();
+  native.data = { startTime: 100000, mode: 'walk', points: [
+    { lat: 35, lng: 139, speed: 1, accuracy: 3, timestamp: 100000 },
+    { lat: 35.0001, lng: 139, speed: 1, accuracy: 120, timestamp: 104000 },
+    { lat: 35.0002, lng: 139, speed: 1, accuracy: 3, timestamp: 108000 },
+  ] };
+  await assert.rejects(store.getState().startTracking(), /前回/);
+  const rec = await tracking.loadRecovery();
+  assert.equal(rec.mode, 'walk');
+  assert.equal(rec.points.length, 2);
+  await store.getState().resumeFromRecovery(rec);
+  env.calls.failKey = 'pending_routes_v2';
+  await assert.rejects(store.getState().stopTracking('user'));
+  assert.ok(native.data);
+  env.calls.failKey = null;
+  assert.equal((await store.getState().stopTracking('user')).points.length, 2);
+  assert.equal(native.data, null);
+});
+
+test('Android: recovery inserts a missing fix before an existing 500-point chunk, including interval jitter', async () => {
+  const { store, tracking, native, env, fix } = phoneEnvironment();
+  await store.getState().startTracking();
+  for (let i = 0; i < 620; i++) fix(2998 * i, i !== 12);
+  store.getState().backupNow();
+  env.calls.failKey = 'pending_routes_v2';
+  await assert.rejects(store.getState().stopTracking('user'));
+  assert.ok(native.data);
+  const recovery = await tracking.loadRecovery();
+  assert.equal(recovery.points.length, 620);
+  assert.deepEqual(recovery.points.map(p => p.timestamp), native.data.points.map(p => p.timestamp));
+  const raw = await env.load('utils/pointStorage.ts').readPointData('route_recovery_v2');
+  assert.deepEqual(raw.points, recovery.points);
 });

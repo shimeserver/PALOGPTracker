@@ -373,5 +373,6 @@ export const useExternalGpsStore = create<ExternalGpsState>((set, get) => ({
 
 /** 外部GPSが「今まさに有効な測位を出している」か（UI表示用） */
 export function isExternalGpsLive(s: Pick<ExternalGpsState, 'status' | 'lastFix' | 'lastFixAt'>): boolean {
-  return s.status === 'connected' && !!s.lastFix?.validFix && Date.now() - s.lastFixAt < 3000;
+  return s.status === 'connected' && !!s.lastFix?.validFix && s.lastFix.hAcc <= 50 &&
+    Math.abs(Date.now() - s.lastFix.timestamp) <= 10000 && Date.now() - s.lastFixAt < 3000;
 }
