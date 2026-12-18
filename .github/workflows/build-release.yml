@@ -59,11 +59,24 @@ jobs:
         working-directory: mobile/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease -PGOOGLE_MAPS_API_KEY="${{ secrets.GOOGLE_MAPS_API_KEY }}" --rerun-tasks
+          ./gradlew :app:testReleaseUnitTest assembleRelease -PGOOGLE_MAPS_API_KEY="${{ secrets.GOOGLE_MAPS_API_KEY }}" --rerun-tasks
 
-      - name: Rename APK with version tag
+      - name: Verify release version and name the APK
+        env:
+          VERSION: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${{ github.ref_name }}"
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" --jq '
+            [.[] | select(.draft == false and .prerelease == false)
+             | select(.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))
+             | select(any(.assets[]; .name | endswith(".apk"))) | .tag_name]
+            | first // empty')
+          if [[ -n "$previous" && "$previous" != "$VERSION" ]]; then
+            PREVIOUS_BUILD=$(gh api "repos/$GITHUB_REPOSITORY/contents/mobile/app.json?ref=$previous" --jq '.content' |
+              base64 --decode | jq -er '.expo.android.versionCode')
+            export PREVIOUS_BUILD
+          fi
+          node mobile/scripts/check-android-release.cjs "$VERSION"
           cp mobile/android/app/build/outputs/apk/release/app-release.apk \
              PALOGPTracker-${VERSION}.apk
 
@@ -74,7 +87,7 @@ jobs:
           generate_release_notes: true
           name: "PALOGPTracker ${{ github.ref_name }}"
           body: |
-            ## インストール方法
-            1. `PALOGPTracker-*.apk` をダウンロード
-            2. Androidの設定 → アプリ → 「提供元不明のアプリ」を許可
-            3. ダウンロードしたAPKをタップ → インストール
+            ## Android のアップデート
+            - v2.0.2 以降では、記録の終了後に「設定 → アプリのアップデート → 確認」から更新できます。
+            - 初めての方や旧版の方は、下の `PALOGPTracker-*.apk` をダウンロードして開いてください。旧版のアンインストールは不要です。
+            - Android が許可を求めた場合は、ファイルを開いたアプリによるインストールを許可し、更新を確認してください。
